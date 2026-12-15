@@ -1,0 +1,43 @@
+*.gz
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# MegaLinter run output (regenerated every CI run, uploaded as an artifact)
+megalinter-reports/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+*.json
+
+# Secrets
+.env
+.env.local
+
+
+# ONNX model files (stored in HuggingFace, not git)
+*.onnx
+# Small hand-made graphs served by the app (scripts/webnn_split_embed.py); weights stay on Hugging Face.
+!public/models/**/*.onnx
+!package.json
+!package-lock.json
+!tsconfig.json
+!.markdownlint.json
+test-results/
+playwright-report/

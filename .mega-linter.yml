@@ -1,0 +1,37 @@
+# MegaLinter configuration — https://megalinter.io/latest/config-file/
+# First-run baseline for a repo with no prior lint config; tighten over time
+# (see IMPROVEMENT_PLAN.md, P2-1).
+
+APPLY_FIXES: all
+
+FILTER_REGEX_EXCLUDE: '(dist/|node_modules/|package-lock\.json|megalinter-reports/)'
+
+# v8r skips files the root .gitignore matches (*.json), so on the bench
+# inputs/results it finds nothing to check and fails. They have no
+# SchemaStore schema either; jsonlint and prettier still check them.
+JSON_V8R_FILTER_REGEX_EXCLUDE: 'bench/(data|results)/'
+
+DISABLE:
+  # jscpd would drown in the duplication already documented in IMPROVEMENT_PLAN.md
+  - COPYPASTE
+  - SPELL
+  # ts-standard linter requires significant refactoring across codebase
+  # (strict-boolean-expressions, explicit-function-return-type, etc.)
+  # Defer comprehensive linting to P2-1 follow-up after code structure improvements
+  - TYPESCRIPT
+
+# Let zizmor's ref-confusion audit query the GitHub API with the workflow token
+ACTION_ZIZMOR_UNSECURED_ENV_VARIABLES:
+  - GITHUB_TOKEN
+
+# The workflow token is contents:read-only, so PR comments would 403
+GITHUB_COMMENT_REPORTER: false
+
+SHOW_ELAPSED_TIME: true
+FILEIO_REPORTER: false
+
+# CKV_SECRET_6 (Base64 High Entropy String) flags invented key-shaped
+# strings in test fixtures (e.g. sk-abcdef123456 in openaiCompat.test.ts).
+# The dedicated secret scanners (gitleaks, trufflehog, secretlint,
+# betterleaks) still provide full coverage for real secrets.
+REPOSITORY_CHECKOV_ARGUMENTS: '--skip-check CKV_SECRET_6'
