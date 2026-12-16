@@ -3,1389 +3,862 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Media Clusterer — Local AI</title>
-  <meta name="description" content="Cluster and search your photos and videos locally using AI — no uploads, no server, fully private. Runs Nomic Embed Vision embeddings in-browser via WebGPU.">
+  <title>Media Clusterer — Fast Local Visual Map</title>
+  <meta name="description" content="Cluster and explore photos and videos locally with EmbeddingGemma 2, Sapiens2, or an OpenAI-compatible endpoint — private, fast, and works on desktop and mobile.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Media Clusterer — Local AI">
-  <meta property="og:description" content="Cluster and search your photos and videos locally using AI — no uploads, no server, fully private. Runs Nomic Embed Vision embeddings in-browser via WebGPU.">
-  <meta property="og:image" content="https://github.com/barakplasma/media-clusterer/raw/main/demo.png">
-  <meta property="og:url" content="https://barakplasma.github.io/media-clusterer/">
+  <meta property="og:title" content="Media Clusterer — Fast Local Visual Map">
+  <meta property="og:description" content="Cluster and explore photos and videos locally with EmbeddingGemma 2, Sapiens2, or an OpenAI-compatible endpoint — private, fast, and works on desktop and mobile.">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    /* ── Design Tokens ─────────────────────────────────────────────────────── */
     :root {
-      --primary:        #58a6ff;
-      --primary-hover:  #1f6feb;
-      --accent:         #8957e5;
-      --bg:             #0b0e14;
-      --surface:        #161b22;
-      --surface-hover:  #1c2128;
-      --border:         #30363d;
-      --text-main:      #c9d1d9;
-      --text-dim:       #8b949e;
-      --success:        #3fb950;
-      --radius:         8px;
-      --tr:             0.15s cubic-bezier(0.33, 1, 0.68, 1);
-
-      /* PicoCSS overrides (scoped via .pico class) */
-      --pico-primary:              var(--primary);
-      --pico-primary-hover:        var(--primary-hover);
-      --pico-primary-focus:        rgba(88,166,255,0.25);
-      --pico-primary-inverse:      #ffffff;
-      --pico-font-family:          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-      --pico-border-radius:        var(--radius);
-      --pico-font-size:            14px;
+      --bg: #0b0e14;
+      --surface: rgba(22, 27, 34, 0.92);
+      --surface-solid: #161b22;
+      --surface-hover: #21262d;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --danger: #f85149;
+      --ok: #3fb950;
+      --radius: 8px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
     @media (prefers-color-scheme: light) {
       :root {
-        --primary:       #0969da;
-        --primary-hover: #0550ae;
-        --accent:        #8250df;
-        --bg:            #ffffff;
-        --surface:       #f6f8fa;
-        --surface-hover: #eaeef2;
-        --border:        #d0d7de;
-        --text-main:     #1f2328;
-        --text-dim:      #636c76;
-
-        --pico-primary:       var(--primary);
-        --pico-primary-hover: var(--primary-hover);
+        --bg: #eaeef2;
+        --surface: rgba(255, 255, 255, 0.92);
+        --surface-solid: #ffffff;
+        --surface-hover: #f3f4f6;
+        --border: #d0d7de;
+        --text: #1f2328;
+        --muted: #656d76;
+        --accent: #0969da;
+        --accent-hover: #0550ae;
+        --danger: #cf222e;
+        --ok: #1a7f37;
       }
     }
 
-    /* ── Base Reset ─────────────────────────────────────────────────────────── */
-    *, *::before, *::after { box-sizing: border-box; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     html, body {
-      margin: 0; padding: 0;
-      overflow: hidden;
-      height: 100dvh;
+      margin: 0;
+      padding: 0;
       width: 100%;
-    }
-
-    body {
-      background: var(--bg);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* ── Full-viewport Canvas ──────────────────────────────────────────────── */
-    canvas#canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      display: block;
-      cursor: grab;
-      touch-action: none;
-      z-index: 0;
-      background: radial-gradient(circle at center, var(--surface) 0%, var(--bg) 100%);
-    }
-    canvas#canvas:active { cursor: grabbing; }
-
-    /* ── Floating Toolbar ──────────────────────────────────────────────────── */
-    nav#toolbar {
-      position: fixed;
-      top: max(12px, env(safe-area-inset-top));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 100;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      width: max-content;
-      max-width: calc(100vw - 24px);
-      padding: 5px 10px;
-      border-radius: 9999px;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--surface) 88%, transparent);
-      backdrop-filter: blur(20px) saturate(160%);
-      -webkit-backdrop-filter: blur(20px) saturate(160%);
-      box-shadow: 0 4px 24px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.04) inset;
+      height: 100dvh;
       overflow: hidden;
-    }
-
-    /* ── Toolbar sections ── */
-    .tb-brand {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding-right: 6px;
-      border-right: 1px solid var(--border);
-      flex-shrink: 0;
-    }
-
-    .brand-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--primary);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-
-    .tb-actions {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: nowrap;
-    }
-
-    .tb-meta {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding-left: 6px;
-      border-left: 1px solid var(--border);
-      font-size: 10px;
-      color: var(--text-dim);
-      flex-shrink: 0;
-    }
-    .tb-meta span {
-      padding: 1px 5px;
-      border-radius: 10px;
-      background: rgba(88,166,255,0.08);
-      border: 1px solid rgba(88,166,255,0.15);
-      white-space: nowrap;
-    }
-
-    /* ── Toolbar buttons ── */
-    nav#toolbar button {
-      padding: 4px 10px;
-      border-radius: 20px;
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--text-main);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      white-space: nowrap;
-      transition: background var(--tr), border-color var(--tr);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
       user-select: none;
     }
-    nav#toolbar button:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: var(--text-dim);
-    }
-    nav#toolbar button:active:not(:disabled) { transform: scale(0.97); }
-    nav#toolbar button:disabled { opacity: 0.38; cursor: not-allowed; }
-    /* display:flex above beats the UA [hidden] rule, so hidden buttons stayed visible */
-    nav#toolbar button[hidden] { display: none; }
 
-    nav#toolbar button.primary {
-      background: var(--primary);
-      border-color: var(--primary-hover);
-      color: #fff;
-    }
-    nav#toolbar button.primary:hover:not(:disabled) {
-      background: var(--primary-hover);
-      box-shadow: 0 0 10px rgba(88,166,255,0.25);
-    }
-
-    /* Icon-only buttons */
-    nav#toolbar button.icon-btn {
-      padding: 4px 8px;
-      font-size: 14px;
-      border-color: transparent;
-      background: transparent;
-    }
-    nav#toolbar button.icon-btn:hover:not(:disabled) {
-      border-color: var(--border);
-      background: var(--surface-hover);
-    }
-
-    /* Hide text labels on narrow screens */
-    @media (max-width: 600px) {
-      .btn-label { display: none; }
-      nav#toolbar button { padding: 4px 7px; }
-      .tb-meta { display: none; }
-    }
-    @media (max-width: 400px) {
-      .brand-title { display: none; }
-    }
-
-    /* ── Progress bar ──────────────────────────────────────────────────────── */
-    #progress-wrap {
+    #canvas {
       position: fixed;
-      top: max(56px, calc(env(safe-area-inset-top) + 44px));
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(360px, 88vw);
-      height: 3px;
-      background: rgba(48,54,61,0.35);
-      border-radius: 9999px;
-      overflow: hidden;
-      z-index: 99;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      display: block;
+      touch-action: none;
+      cursor: grab;
     }
-    #progress-bar {
-      height: 100%;
-      background: linear-gradient(90deg, var(--primary), var(--accent));
-      width: 0%;
-      transition: width 0.3s ease;
-      box-shadow: 0 0 8px var(--primary);
-    }
+    #canvas:active { cursor: grabbing; }
 
-    /* ── Status text ───────────────────────────────────────────────────────── */
-    #status {
+    /* ── Floating Top Bar ─────────────────────────────────────────────────── */
+    .toolbar {
       position: fixed;
-      top: max(63px, calc(env(safe-area-inset-top) + 51px));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 99;
-      font-size: 11px;
-      color: var(--text-dim);
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
       pointer-events: none;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      pointer-events: auto;
+    }
+
+    .toolbar-spacer { flex: 1; min-width: 4px; }
+
+    button, select, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--text);
+      cursor: pointer;
       white-space: nowrap;
-      max-width: 90vw;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--danger) 14%, transparent);
+    }
+
+    .btn-icon { width: 32px; padding: 0; }
+
+    .meta-tag {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 0 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .quick-select {
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--text);
+      cursor: pointer;
+      max-width: 190px;
+    }
+
+    /* ── Empty State ──────────────────────────────────────────────────────── */
+    #empty-state {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    #empty-state[hidden] { display: none; }
+
+    .empty-card {
+      pointer-events: auto;
+      max-width: 440px;
+      width: 100%;
+      padding: 28px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(14px);
       text-align: center;
     }
+    .empty-card h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .empty-card p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .empty-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .empty-actions .btn { height: 38px; padding: 0 16px; }
 
-    /* ── Toast notification ─────────────────────────────────────────────── */
+    /* ── Bottom Embedding Progress & Play/Pause HUD ───────────────────────── */
+    .hud {
+      position: fixed;
+      left: 50%;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 25;
+      width: min(560px, calc(100vw - 24px));
+      pointer-events: none;
+    }
+
+    #status-bar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    #status-bar[hidden] { display: none; }
+
+    #embed-toggle-btn {
+      flex-shrink: 0;
+      min-width: 96px;
+      height: 36px;
+      padding: 0 12px;
+      font-weight: 600;
+      border-radius: 8px;
+    }
+    #embed-toggle-btn.is-running {
+      background: color-mix(in srgb, var(--accent) 18%, var(--surface-solid));
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    #embed-toggle-btn.is-paused {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #ffffff;
+    }
+
+    .hud-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    #progress-count {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #progress-count[hidden] { display: none; }
+
+    #status {
+      color: var(--muted);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    #progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #progress-wrap[hidden] { display: none; }
+
+    #progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.15s linear, background-color 0.2s ease;
+    }
+    #progress-bar.paused { background: #eab308; }
+    #progress-bar.done { background: var(--ok); }
+
     #toast {
       position: fixed;
-      bottom: 80px;
       left: 50%;
-      transform: translateX(-50%) translateY(12px);
-      z-index: 9000;
-      background: color-mix(in srgb, var(--surface) 95%, transparent);
+      top: max(64px, calc(env(safe-area-inset-top) + 56px));
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 60;
+      padding: 9px 14px;
+      border-radius: 8px;
+      background: var(--surface-solid);
       border: 1px solid var(--border);
-      border-left: 4px solid var(--accent);
-      border-radius: 10px;
-      padding: 10px 16px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
       font-size: 13px;
-      color: var(--text-main);
-      max-width: min(360px, calc(100vw - 32px));
-      box-shadow: 0 4px 20px rgba(0,0,0,0.35);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      max-width: calc(100vw - 32px);
+      text-align: center;
     }
     #toast.visible {
       opacity: 1;
       transform: translateX(-50%) translateY(0);
-      pointer-events: auto;
-    }
-    #toast.warn { border-left-color: #f59e0b; }
-    #toast.error { border-left-color: #ef4444; }
-
-    /* ── Header recenter (floating, bottom-right, when search disabled) ──── */
-    #header-controls {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      z-index: 100;
-      align-items: center;
-      gap: 8px;
-    }
-    #header-recenter-btn {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--surface) 88%, transparent);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      color: var(--text-main);
-      font-size: 18px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background var(--tr);
-      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
-    }
-    #header-recenter-btn:hover:not(:disabled) { background: var(--surface-hover); }
-    #header-recenter-btn:disabled { opacity: 0.38; cursor: not-allowed; }
-
-    /* ── Floating bottom search panel ─────────────────────────────────────── */
-    #bottom-panel {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 100;
-      width: min(620px, 96vw);
-      padding: 10px 14px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      background: color-mix(in srgb, var(--surface) 92%, transparent);
-      backdrop-filter: blur(20px) saturate(160%);
-      -webkit-backdrop-filter: blur(20px) saturate(160%);
-      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
     }
 
-    .panel-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    #search-wrap {
-      flex: 1;
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-    #search-wrap.loading::after {
-      content: "";
-      position: absolute;
-      right: 36px;
-      width: 14px; height: 14px;
-      border: 2px solid var(--border);
-      border-top-color: var(--primary);
-      border-radius: 50%;
-      animation: spin 0.6s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    #search-input {
-      width: 100%;
-      padding: 9px 36px 9px 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      color: var(--text-main);
-      font-size: 14px;
-      outline: none;
-      transition: border-color var(--tr), box-shadow var(--tr);
-    }
-    #search-input:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(88,166,255,0.1);
-    }
-    #search-input:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    #search-clear-btn {
-      position: absolute;
-      right: 8px;
-      width: 24px; height: 24px;
-      border-radius: 50%;
-      background: transparent;
-      border: none;
-      color: var(--text-dim);
-      font-size: 14px;
+    /* ── Native Dialogs ───────────────────────────────────────────────────── */
+    dialog {
+      margin: auto;
       padding: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-    #search-clear-btn:hover { color: var(--text-main); background: var(--border); }
-
-    .bottom-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .bottom-controls button {
-      padding: 5px 11px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--text-main);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background var(--tr);
-    }
-    .bottom-controls button:hover:not(:disabled) { background: var(--surface-hover); }
-    .bottom-controls button:disabled { opacity: 0.38; cursor: not-allowed; }
-    /* Styled on its own: it moves between the bottom panel and the floating
-       recenter strip (whichever is visible). */
-    #failed-chip {
-      padding: 5px 11px;
-      border-radius: var(--radius);
-      border: 1px solid #dc262666;
-      background: color-mix(in srgb, var(--surface) 88%, transparent);
-      color: #dc2626;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    #cache-size { font-size: 11px; color: var(--text-dim); }
-    #people-strip { position: fixed; top: 56px; left: 0; right: 0; z-index: 20; display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
-    #people-strip[hidden] { display: none; }
-    #people-strip button { flex: none; position: relative; width: 48px; height: 48px; padding: 0; border-radius: 50%; overflow: hidden; border: 2px solid var(--border); background: var(--bg); cursor: pointer; }
-    #people-strip button[aria-pressed="true"] { border-color: #facc15; }
-    #people-strip canvas { width: 100%; height: 100%; display: block; }
-    #people-strip span { position: absolute; right: 2px; bottom: 0; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
-    .bundle-btn { font-size:12px;padding:6px 12px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;cursor:pointer; }
-    #stats { font-size: 11px; color: var(--text-dim); margin-left: auto; }
-
-    /* ── File viewer dialog ────────────────────────────────────────────────── */
-    /* Override browser default centering — make it a true full-screen overlay.
-       Must target [open] only so the closed dialog keeps display:none. */
-    dialog#modal[open] {
-      border: none;
-      margin: 0;
-      padding: 20px;
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      max-width: 100%;
-      max-height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(0,0,0,0.9);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-    }
-    dialog#modal::backdrop { display: none; }
-
-    #modal-content {
-      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      width: 90vw;
-      height: 90dvh;
-      max-width: 90vw;
-      max-height: 90dvh;
+      background: var(--surface-solid);
+      color: var(--text);
+      max-width: min(520px, calc(100vw - 24px));
+      max-height: calc(100dvh - 24px);
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dialog-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+
+    .dialog-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      max-height: calc(100dvh - 150px);
       display: flex;
       flex-direction: column;
-      position: relative;
-      box-shadow: 0 24px 48px rgba(0,0,0,0.5);
+      gap: 14px;
     }
 
-    .modal-nav-btn {
-      position: absolute;
-      background: rgba(0,0,0,0.5);
-      color: white;
-      border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 50%;
-      width: 44px; height: 44px;
+    .dialog-foot {
       display: flex;
       align-items: center;
-      justify-content: center;
-      font-size: 20px;
-      cursor: pointer;
-      z-index: 10;
-      transition: background 0.2s, transform 0.1s;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .modal-nav-btn:hover { background: rgba(0,0,0,0.8); }
-    .modal-nav-btn:active { transform: scale(0.9); }
-    #modal-nav-left  { left: -16px;  top: 50%;  transform: translateY(-50%); }
-    #modal-nav-right { right: -16px; top: 50%;  transform: translateY(-50%); }
-    #modal-nav-up    { top: -16px;   left: 50%; transform: translateX(-50%); }
-    #modal-nav-down  { bottom: 20px; left: 50%; transform: translateX(-50%); }
-    #modal-nav-left:active  { transform: translateY(-50%) scale(0.9); }
-    #modal-nav-right:active { transform: translateY(-50%) scale(0.9); }
-    #modal-nav-up:active    { transform: translateX(-50%) scale(0.9); }
-    #modal-nav-down:active  { transform: translateX(-50%) scale(0.9); }
-
-    #modal-img {
-      width: 100%; flex: 1; min-height: 0;
-      object-fit: contain;
-      background: #000;
-      border-radius: 12px 12px 0 0;
-    }
-
-    #modal-close {
-      position: absolute;
-      top: -16px; right: -16px;
-      width: 32px; height: 32px;
-      background: var(--primary);
-      color: white;
-      border: none;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 18px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-      z-index: 1001;
-    }
-
-    #modal-footer {
-      background: var(--surface);
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 18px;
       border-top: 1px solid var(--border);
-      border-radius: 0 0 12px 12px;
-      flex-shrink: 0;
+    }
+
+    .field {
       display: flex;
-      align-items: center;
-      padding: 10px 16px;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label {
       font-size: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      white-space: nowrap;
-      overflow: hidden;
-    }
-
-    .modal-link {
-      color: var(--primary);
-      cursor: pointer;
-      text-decoration: none;
-      flex-shrink: 0;
-      transition: opacity 0.15s;
-    }
-    .modal-link:hover { opacity: 0.7; text-decoration: underline; }
-
-    .modal-path {
-      color: var(--text-dim);
-      flex-shrink: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-    .modal-path .modal-link { color: var(--text-dim); }
-    .modal-path .modal-link:hover { color: var(--primary); }
-
-    .modal-sep { color: var(--text-dim); flex-shrink: 0; opacity: 0.5; }
-
-    .modal-filename {
-      color: var(--text-main);
-      font-weight: 500;
-      flex-shrink: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-
-    .modal-datetime {
-      color: var(--text-dim);
-      flex-shrink: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-    .modal-datetime .modal-link { color: var(--text-dim); }
-    .modal-datetime .modal-link:hover { color: var(--primary); }
-
-    .modal-meta { color: var(--text-dim); flex-shrink: 0; }
-
-    .modal-seq-btn {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--text-main);
-      border-radius: 6px;
-      width: 32px; height: 28px;
-      font-size: 18px;
-      line-height: 1;
-      cursor: pointer;
-      flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-      transition: background 0.15s, color 0.15s;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .modal-seq-btn:hover { background: var(--surface-hover); color: var(--primary); }
-    .modal-seq-btn:active { transform: scale(0.92); }
-
-    #modal-caption {
-      display: none;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      border-radius: 0 0 12px 12px;
-      padding: 7px 16px 9px;
-      font-size: 12px;
-      font-style: italic;
-      color: var(--text-dim);
-      line-height: 1.5;
-      flex-shrink: 0;
-    }
-
-    @media (max-width: 600px) {
-      #modal-footer { padding: 8px 12px; font-size: 11px; }
-      .modal-path { max-width: 25%; }
-      .modal-filename { max-width: 35%; }
-    }
-
-    /* ── PicoCSS-scoped dialogs ────────────────────────────────────────────── */
-
-    /* Override PicoCSS primary for the scoped sections */
-    .pico {
-      --pico-primary:        var(--primary);
-      --pico-primary-hover:  var(--primary-hover);
-      --pico-primary-focus:  rgba(88,166,255,0.25);
-      --pico-primary-inverse: #ffffff;
-      --pico-font-family:    -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-      --pico-font-size:      14px;
-    }
-
-    /* Size constraints on dialog articles */
-    dialog#settings-modal > article { max-width: 440px; }
-    dialog#about-modal    > article { max-width: 620px; }
-
-    /* Pico's close-button rules expect .pico *around* the dialog; ours is on
-       the article inside it, so they never matched and the bare button
-       rendered as a blank primary-colored square. */
-    dialog > article.pico > header [rel=prev] {
-      display: block;
-      float: right;
-      width: 1rem;
-      height: 1rem;
-      margin: 0 0 0 var(--pico-spacing);
-      padding: 0;
-      border: none;
-      background: var(--pico-icon-close) center / auto 1rem no-repeat transparent;
-      opacity: 0.5;
-      cursor: pointer;
-    }
-    dialog > article.pico > header [rel=prev]:is(:hover, :focus) { opacity: 1; }
-
-    /* Setting rows */
-    .setting-item { margin-bottom: 20px; }
-    .setting-item > label {
-      display: block;
-      font-size: 13px;
       font-weight: 600;
-      margin-bottom: 8px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
     }
+    .field input[type="text"],
+    .field input[type="url"],
+    .field input[type="password"],
+    .field input[type="number"],
+    .field select {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      width: 100%;
+    }
+    .field input[type="range"] { width: 100%; accent-color: var(--accent); }
 
-    /* Overnight embedding: near-black and dim, it runs for hours on a screen kept awake */
-    #overnight {
-      position: fixed; inset: 0; z-index: 1000; background: #000; color: #6e7681;
-      overflow-y: auto; font-size: 13px; line-height: 1.5;
-    }
-    #overnight[hidden] { display: none; }
-    #overnight .on-inner { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
-    #overnight h2 { color: #8b949e; font-size: 18px; margin: 0 0 4px; }
-    #overnight button {
-      margin: 16px 8px 0 0; padding: 6px 16px; background: #161b22; color: #8b949e;
-      border: 1px solid #30363d; border-radius: 6px; cursor: pointer;
-    }
-    #overnight button:disabled { opacity: 0.5; cursor: default; }
-    #overnight .on-dim { color: #545d68; font-size: 12px; }
-    #overnight .on-pick { display: block; margin: 8px 0; color: #8b949e; cursor: pointer; }
-    #overnight .on-pick input { margin-right: 6px; }
-    #overnight-pct { font-size: 44px; font-weight: 600; color: #8b949e; font-variant-numeric: tabular-nums; }
-    #overnight .on-bar { height: 8px; background: #161b22; border-radius: 4px; overflow: hidden; margin: 6px 0; }
-    #overnight .on-bar > div { height: 100%; width: 0; background: #2f5c8a; transition: width 0.5s; }
-    #overnight .on-bar-small { height: 4px; }
-    #overnight .on-model { margin-top: 18px; }
-    #overnight .on-model-head { color: #8b949e; }
-    #overnight-line, #overnight-stats { font-variant-numeric: tabular-nums; }
-    #overnight-stats { margin-top: 24px; }
-
-    /* Folder filter dialog */
-    #filter-modal .filter-pair { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-dim); }
-    #filter-modal .filter-pair input { flex: 1; min-width: 0; }
-    #filter-modal article.pico input:not([type=checkbox]), #filter-modal article.pico select {
-      height: auto; margin: 0; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border);
-      color: var(--text-main); border-radius: 6px; font-size: 13px; box-sizing: border-box;
-    }
-    #filter-modal .setting-item { margin-bottom: 14px; }
-    #filter-modal select { width: 100%; }
-    #filter-modal .filter-types { display: flex; gap: 18px; font-size: 13px; }
-    #filter-modal .filter-types label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-    #filter-count { font-size: 13px; font-weight: 600; }
-
-    .setting-hint {
-      font-size: 11px;
-      color: var(--text-dim);
-      margin-top: 5px;
-      line-height: 1.5;
-    }
-
-    .setting-viewer-only {
-      padding: 10px 12px;
-      background: rgba(88,166,255,0.07);
-      border: 1px solid rgba(88,166,255,0.25);
-      border-radius: var(--radius);
-      margin-bottom: 20px;
-    }
-
-    /* About sections */
-    .about-section { margin-bottom: 20px; }
-    dialog .about-section h2 {
-      font-size: 15px;
-      color: var(--primary);
-      margin: 0 0 10px;
+    .check-row {
       display: flex;
       align-items: center;
       gap: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+
+    .section-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 4px 0;
     }
 
-    /* EXIF dialog: flex only while open (inline display would show it closed too) */
-    dialog#exif-dialog[open] { display: flex; }
+    .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
 
-    /* First-load card: fills the empty canvas until files load */
-    #welcome {
+    /* ── Fullscreen Native Media Viewer ───────────────────────────────────── */
+    #viewer-modal {
+      max-width: none;
+      max-height: none;
+      width: 100vw;
+      height: 100dvh;
+      border: 0;
+      border-radius: 0;
+      background: #000000;
+      color: #f0f6fc;
+    }
+    #viewer-modal::backdrop { background: #000000; }
+
+    .viewer-shell {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      width: 100%;
+      height: 100dvh;
+    }
+
+    .viewer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+      background: rgba(0, 0, 0, 0.72);
+    }
+
+    .viewer-title { min-width: 0; }
+    #viewer-filename {
+      font-weight: 600;
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #viewer-meta { font-size: 12px; color: #9ca3af; }
+
+    #viewer-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 0;
+    }
+    #viewer-img, #viewer-video {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    #viewer-img[hidden], #viewer-video[hidden] { display: none; }
+
+    .viewer-nav {
+      position: absolute;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(0, 0, 0, 0.52);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .viewer-nav:hover { background: rgba(255, 255, 255, 0.16); }
+    #viewer-nav-left { left: 12px; top: 50%; transform: translateY(-50%); }
+    #viewer-nav-right { right: 12px; top: 50%; transform: translateY(-50%); }
+    #viewer-nav-up { top: 10px; left: 50%; transform: translateX(-50%); }
+    #viewer-nav-down { bottom: 10px; left: 50%; transform: translateX(-50%); }
+
+    .viewer-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+      background: rgba(0, 0, 0, 0.72);
+    }
+    .viewer-top .btn, .viewer-bottom .btn {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+    .viewer-top .btn-primary, .viewer-bottom .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* ── Overnight OLED Dim Overlay ───────────────────────────────────────── */
+    #overnight {
       position: fixed;
-      inset: max(76px, calc(env(safe-area-inset-top) + 64px)) 16px auto;
-      margin: 0 auto;
-      max-width: 520px;
-      z-index: 50;
-      padding: 20px;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      background: color-mix(in srgb, var(--surface) 92%, transparent);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      max-height: calc(100dvh - 100px);
+      inset: 0;
+      z-index: 40;
+      background: #000000;
+      color: #d1d5db;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
       overflow-y: auto;
     }
-    #welcome[hidden] { display: none; }
-    #welcome h1 { font-size: 20px; line-height: 1.3; margin: 0 0 8px; }
-    #welcome p { margin: 0 0 14px; color: var(--text-dim); font-size: 14px; line-height: 1.5; }
-    #welcome .welcome-model { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 14px; font-size: 13px; }
-    #welcome .welcome-model b { color: var(--text-main); }
-    #wizard-checks { list-style: none; padding: 0; margin: 0 0 10px; line-height: 1.6; }
-    #wizard-options { display: grid; gap: 6px; margin-bottom: 10px; }
-    #wizard-options button { text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-main); font-size: 14px; }
-    #wizard-options button[aria-checked="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
-    #wizard-options button:disabled { opacity: .55; }
-    #wizard-options small { display: block; color: var(--text-dim); font-size: 12px; margin-top: 2px; }
-    #wizard-go { width: 100%; padding: 11px; font-size: 15px; margin-bottom: 6px; background: var(--primary); border-color: var(--primary); color: #fff; }
-    #wizard-options [data-more] { text-align: center; color: var(--primary); }
-    #welcome-status { color: var(--text-dim); margin-top: 4px; min-height: 1.4em; }
-    #welcome .welcome-bar { height: 4px; border-radius: 2px; background: var(--border); margin-top: 8px; overflow: hidden; }
-    #welcome-bar { height: 100%; width: 0; background: var(--primary); transition: width .3s; }
-    #welcome .welcome-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-    #welcome .welcome-actions button { padding: 12px 8px; font-size: 15px; }
-    #welcome .welcome-test { font-size: 13px; color: var(--text-dim); }
-    #welcome .welcome-test a { display: inline-block; margin: 6px 6px 0 0; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; }
-    /* While the card is up it carries these; the toolbar keeps brand + settings only. */
-    body.welcome #open-btn, body.welcome #demo-btn, body.welcome #model-badge,
-    body.welcome #status, body.welcome #progress-wrap { display: none; }
-    body.welcome #bottom-panel { display: none !important; } /* inline display set by app.ts */
+    #overnight[hidden] { display: none; }
 
-    /* Animations */
-    @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
-    dialog[open] > article { animation: fadeIn 0.18s ease-out; }
-    dialog#modal[open] > #modal-content { animation: fadeIn 0.18s ease-out; }
-    #modal-content:focus { outline: none; } /* focused only so shortcuts work, not a control */
+    .overnight-box {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .overnight-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .overnight-head h2 { margin: 0; font-size: 18px; color: #f9fafb; }
 
-    /* Light mode glass tweaks */
-    @media (prefers-color-scheme: light) {
-      nav#toolbar { box-shadow: 0 2px 16px rgba(0,0,0,0.10), 0 1px 0 rgba(255,255,255,0.9) inset; }
-      #bottom-panel { box-shadow: 0 2px 16px rgba(0,0,0,0.08); }
-      canvas#canvas { background: radial-gradient(circle at center, #dde3ea 0%, #eaeef2 100%); }
+    #overnight-pct {
+      font-size: 48px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      color: #f9fafb;
+      line-height: 1;
+    }
+
+    .overnight-track {
+      width: 100%;
+      height: 6px;
+      background: #1f2937;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    #overnight-bar {
+      height: 100%;
+      width: 0%;
+      background: #38bdf8;
+      transition: width 0.25s linear;
+    }
+
+    .overnight-models {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      background: #0a0c10;
+    }
+
+    .overnight-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid #1f2937;
+      border-radius: 6px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .overnight-row small { color: #9ca3af; display: block; }
+
+    #overnight .btn {
+      background: #111827;
+      border-color: #374151;
+      color: #e5e7eb;
+    }
+    #overnight .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+
+    @media (max-width: 640px) {
+      .btn { height: 38px; padding: 0 12px; }
+      .btn-icon { width: 38px; }
+      .quick-select { height: 38px; max-width: 145px; }
+      .hide-sm { display: none; }
     }
   </style>
 </head>
 <body>
+  <canvas id="canvas"></canvas>
 
-<!-- ── Floating toolbar nav ──────────────────────────────────────────────── -->
-<nav id="toolbar">
-  <div class="tb-brand">
-    <span class="brand-title">MediaClusterer</span>
-    <button id="about-btn" class="icon-btn" title="About &amp; Instructions">ⓘ</button>
-    <button id="shortcuts-btn" class="icon-btn" title="Keyboard shortcuts (?)">⌨️</button>
-    <button id="settings-btn" class="icon-btn" title="Settings">⚙️</button>
-  </div>
-  <div class="tb-actions">
-    <button id="load-model-btn" class="primary" hidden>📥 <span class="btn-label">Load AI Models (~380 MB)</span></button>
-    <button id="resume-btn" hidden disabled>🔄 <span class="btn-label">Resume Session</span></button>
-    <button id="open-btn" disabled title="Only compatible media files will be processed">📂 <span class="btn-label">Open Media</span></button>
-    <button id="demo-btn" disabled title="Load 30 sample animal photos">🐾 <span class="btn-label">Try Demo</span></button>
-    <button id="overnight-btn" title="Embed a big folder unattended, with one or more models, without showing photos">🌙 <span class="btn-label">Overnight</span></button>
-  </div>
-  <div class="tb-meta" id="model-badge">
-    <span id="device-badge">Local AI</span>
-    <span id="storage-badge" style="display:none"></span>
-    <span id="version-info" style="display:none"></span>
-  </div>
-  <input type="file" id="file-input" multiple webkitdirectory accept="image/*,video/mp4,video/webm" hidden>
-</nav>
-
-<!-- Progress + status row -->
-<div id="progress-wrap"><div id="progress-bar"></div></div>
-<div id="status">Loading library…</div>
-
-<!-- Floating recenter (shown when search panel hidden) -->
-<div id="header-controls" style="display:none">
-  <button id="header-recenter-btn" disabled title="Recenter View">⌖</button>
-</div>
-
-<!-- Full-viewport canvas -->
-<canvas id="canvas"></canvas>
-
-<!-- First-load card: what this is, model status, where to start (hidden once files load) -->
-<section id="welcome" hidden>
-  <h1>Map your photos &amp; videos by what's in them</h1>
-  <p>Similar pictures land near each other, and you can find them by describing them in words. Everything runs on this device: nothing is uploaded.</p>
-  <div class="welcome-model">
-    <!-- Setup wizard: device checks first, then the model most likely to work (src/app.ts runSetupWizard). -->
-    <ul id="wizard-checks"><li>Checking this device… nothing is downloaded yet.</li></ul>
-    <div id="wizard-options" role="radiogroup" aria-label="AI model"></div>
-    <button id="wizard-go" class="primary" hidden></button>
-    <div id="wizard-current" hidden>AI model: <b id="welcome-model"></b></div>
-    <div id="welcome-status"></div>
-    <div class="welcome-bar" id="welcome-bar-wrap"></div>
-  </div>
-  <div class="welcome-actions">
-    <button id="welcome-open" class="primary" disabled>📂 Open a folder</button>
-    <button id="welcome-demo" disabled>🐾 Try sample photos</button>
-  </div>
-  <div class="welcome-test">
-    Slow here? Measure the AI on this device, three ways (one test page):<br>
-    <a href="npu-test.html?device=webnn-npu">⚡ WebNN (NPU)</a>
-    <a href="npu-test.html?device=webgpu">🎮 WebGPU</a>
-    <a href="npu-test.html?device=webnn-cpu">🧮 CPU</a>
-  </div>
-</section>
-
-<!-- People found by the faces pass; one chip per person -->
-<nav id="people-strip" hidden aria-label="People"></nav>
-
-<!-- Floating bottom search panel -->
-<div id="bottom-panel" style="display:none">
-  <div class="panel-row">
-    <div id="search-wrap">
-      <input id="search-input" type="search" disabled placeholder="Describe photos or videos (e.g. 'surfing at sunset')">
-      <button id="search-clear-btn" hidden title="Clear search">✕</button>
-    </div>
-  </div>
-  <div class="panel-row bottom-controls">
-    <button id="recenter-btn" disabled title="Recenter View">⌖ Recenter</button>
-    <button id="reset-btn" disabled title="Reset All Data">Reset</button>
-    <button id="failed-chip" hidden></button>
-    <span id="cache-size"></span>
-    <span id="stats"></span>
-  </div>
-</div>
-
-<!-- Debug overlay -->
-<div id="toast-root"></div>
-
-<div id="debug-overlay" style="display:none; position:fixed; top:8px; right:8px; z-index:9999; background:rgba(0,0,0,0.88); color:#0f0; font:12px/1.6 monospace; padding:12px 16px; border-radius:8px; border:1px solid #0f04; max-width:340px; max-height:80vh; overflow-y:auto; white-space:pre;">
-  <button id="debug-copy-btn" style="position:sticky;top:0;float:right;font-size:11px;padding:2px 8px;background:#0f02;border:1px solid #0f06;color:#0f0;border-radius:4px;cursor:pointer;margin-bottom:6px;">Copy</button>
-</div>
-
-<!-- ── File viewer (native dialog, full-screen) ───────────────────────────── -->
-<dialog id="modal">
-  <div id="modal-content" tabindex="-1" autofocus>
-    <button id="modal-nav-up"    class="modal-nav-btn" title="Up">▲</button>
-    <button id="modal-nav-left"  class="modal-nav-btn" title="Left">◀</button>
-    <button id="modal-nav-right" class="modal-nav-btn" title="Right">▶</button>
-    <button id="modal-nav-down"  class="modal-nav-btn" title="Down">▼</button>
-    <button id="modal-close" title="Close">✕</button>
-    <img id="modal-img" alt="Full view">
-    <video id="modal-video" controls loop style="width:100%;flex:1;min-height:0;object-fit:contain;display:none;background:#000;border-radius:12px 12px 0 0;"></video>
-    <div id="modal-footer">
-      <button id="modal-prev-btn" class="modal-seq-btn" title="Previous (P)">‹</button>
-      <button id="modal-random-btn" class="modal-seq-btn" title="Random (R)">⤨</button>
-      <button id="modal-next-btn" class="modal-seq-btn" title="Next (N)">›</button>
-      <button id="modal-play-btn" class="modal-seq-btn" title="Slideshow (Space)">▶</button>
-      <span id="modal-position" class="modal-meta" title="Position by date"></span>
-      <span class="modal-sep" style="margin-right:4px;"> </span>
-      <span id="modal-up"       class="modal-link" title="Up one level">↑</span>
-      <span class="modal-sep"> · </span>
-      <span id="modal-path"     class="modal-path"></span>
-      <span class="modal-sep"> · </span>
-      <span id="modal-filename" class="modal-filename"></span>
-      <span class="modal-sep"> · </span>
-      <span id="modal-datetime" class="modal-datetime"></span>
-      <span class="modal-sep"> · </span>
-      <span id="modal-meta"     class="modal-meta"></span>
-      <span id="modal-gps-sep"  class="modal-sep" style="display:none"> · </span>
-      <a    id="modal-gps"      class="modal-link" target="_blank" rel="noopener" title="Open in OpenStreetMap" style="display:none"></a>
-      <span id="modal-exif-sep" class="modal-sep" style="display:none"> · </span>
-      <button id="modal-exif-btn" class="modal-link" style="display:none;background:none;border:none;padding:0;cursor:pointer;font:inherit;" title="Show EXIF details">EXIF ▸</button>
-      <span id="modal-ai-sep" class="modal-sep" hidden> · </span>
-      <button id="modal-ai-btn" class="modal-link" hidden style="background:none;border:none;padding:0;cursor:pointer;font:inherit;" title="This file says it was AI-generated: show the evidence, prompt and model"></button>
-    </div>
-    <div id="modal-caption"></div>
-  </div>
-</dialog>
-
-<!-- ── About dialog (PicoCSS article) ───────────────────────────────────── -->
-<dialog id="about-modal">
-  <article class="pico">
-    <header>
-      <button id="about-close" rel="prev" aria-label="Close"></button>
-      <p><strong>📸 🎥 Media Clusterer</strong></p>
-    </header>
-
-    <div class="about-section">
-      <p>Media Clusterer lays your photos and videos out on a map where similar pictures sit close together, and finds them when you describe them in words ("a dog on the beach"). It all runs in this browser: your files are never uploaded.</p>
-    </div>
-
-    <div class="about-section">
-      <h2>🧭 How it works</h2>
-      <ol style="padding-left:20px;font-size:13px;line-height:1.6;">
-        <li><strong>The AI model downloads once</strong> (300–900 MB, depending on the device) and is kept in the browser's cache, so later visits start fast.</li>
-        <li><strong>Each picture becomes a list of numbers</strong> (an "embedding") that describes what is in it. Videos are sampled as a few frames. This happens on your device and is cached, so a folder is only processed once.</li>
-        <li><strong>The map</strong> places pictures with similar numbers near each other. <strong>Search</strong> turns your words into the same kind of numbers and shows the closest pictures.</li>
-      </ol>
-    </div>
-
-    <div class="about-section">
-      <h2>⚙️ Which AI runs on this device</h2>
-      <ul style="padding-left:20px;font-size:13px;line-height:1.6;">
-        <li><strong>EmbeddingGemma 2 on WebGPU</strong>: most computers and phones with a graphics chip. Best results.</li>
-        <li><strong>EmbeddingGemma 2 on WebNN</strong>: phones whose graphics chip is too slow for WebGPU, such as the Pixel 10 (PowerVR). Needs <code>chrome://flags</code> → "WebNN API" turned on. About 3 seconds per photo there.</li>
-        <li><strong>nomic</strong>: the fallback when neither works. Smaller and less accurate, but runs anywhere, even without a graphics chip.</li>
-      </ul>
-      <p style="font-size:13px;">The badge in the top bar shows the model and backend in use. To see how fast each option is here, open the test page:
-        <a href="npu-test.html?device=webnn-npu">WebNN (NPU)</a> ·
-        <a href="npu-test.html?device=webgpu">WebGPU</a> ·
-        <a href="npu-test.html?device=webnn-cpu">CPU</a>.
-        You can switch models in ⚙️ Settings.</p>
-    </div>
-
-    <div class="about-section">
-      <h2>🖱️ Controls</h2>
-      <ul style="list-style:none;padding:0;">
-        <li><strong>Pan:</strong> drag · <strong>Zoom:</strong> scroll or pinch · <strong>Open:</strong> tap a picture</li>
-        <li><strong>Search:</strong> type a description in the bar at the bottom</li>
-        <li><strong>Resume:</strong> reopen your last folder without processing it again</li>
-        <li><strong>Keyboard:</strong> press <kbd>?</kbd> for all shortcuts</li>
-      </ul>
-    </div>
-
-    <div class="about-section">
-      <h2>🔒 Privacy and storage</h2>
-      <p style="font-size:13px;">Files stay on your device. The model files come from Hugging Face (or the mirror set in Settings); the embeddings are stored in this browser (IndexedDB) until you press <strong>Reset</strong>. Supported formats: JPG, PNG, WebP, MP4, WebM.</p>
-    </div>
-
-    <footer>
-      <small>
-        <a href="https://github.com/barakplasma/media-clusterer" target="_blank">Source Code</a>
-        · Built with ❤️ for Privacy
-      </small>
-    </footer>
-  </article>
-</dialog>
-
-<!-- ── Keyboard shortcuts dialog (PicoCSS article) ──────────────────────── -->
-<dialog id="shortcuts-modal">
-  <article class="pico">
-    <header>
-      <button id="shortcuts-close" rel="prev" aria-label="Close"></button>
-      <p><strong>⌨️ Keyboard Shortcuts</strong></p>
-    </header>
-    <table>
-      <tbody>
-        <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Nearest photo in that direction on the map</td></tr>
-        <tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>Next / previous photo by date</td></tr>
-        <tr><td><kbd>R</kbd></td><td>Random photo</td></tr>
-        <tr><td><kbd>E</kbd></td><td>Back to the photo before the last random jump</td></tr>
-        <tr><td><kbd>Space</kbd></td><td>Play / pause the slideshow (asks the order — date, random or similarity — the first time)</td></tr>
-        <tr><td><kbd>Enter</kbd></td><td>Open the highlighted photo on the map</td></tr>
-        <tr><td><kbd>/</kbd></td><td>Jump to the search box</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>Close the viewer or this dialog</td></tr>
-        <tr><td><kbd>?</kbd></td><td>Show this guide</td></tr>
-        <tr><td><kbd>`</kbd></td><td>Toggle the debug overlay</td></tr>
-        <tr><td>Drag · Scroll / pinch · Click</td><td>Pan · Zoom · Open a photo</td></tr>
-      </tbody>
-    </table>
-  </article>
-</dialog>
-
-<!-- ── Slideshow order picker (PicoCSS article) ─────────────────────────── -->
-<dialog id="slideshow-modal">
-  <article class="pico">
-    <header>
-      <button id="slideshow-close" rel="prev" aria-label="Close"></button>
-      <p><strong>▶ Play slideshow</strong></p>
-    </header>
-    <p>Starts from the current photo. Tap ⏸ (or <kbd>Space</kbd>, or the photo) to pause and ▶ to resume. Closing the photo stops it.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button data-order="date" autofocus>📅 By date</button>
-      <button data-order="random">🎲 Random</button>
-      <button data-order="similar" id="slideshow-similar-btn">🧲 By similarity</button>
-    </div>
-  </article>
-</dialog>
-
-<!-- ── Settings dialog (PicoCSS article) ────────────────────────────────── -->
-<dialog id="settings-modal">
-  <article class="pico">
-    <header>
-      <button id="settings-close" rel="prev" aria-label="Close"></button>
-      <p><strong>⚙️ Settings</strong></p>
-    </header>
-
-    <div class="setting-viewer-only">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;margin:0;">
-        <input type="checkbox" id="viewer-only-toggle">
-        <strong>Viewer Only Mode (No AI)</strong>
-      </label>
-      <div class="setting-hint" style="margin-top:6px;">
-        Skip AI model loading. Photos arranged in a grid by folder and date. Much faster, but no semantic search or smart clustering.
-      </div>
-    </div>
-
-    <div class="setting-item">
-      <label>Vision Model</label>
-      <select id="model-select" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;">
-        <option value="nomic">nomic-embed-vision (general · 380 MB)</option>
-        <option value="sapiens2-fp16">Sapiens2-0.1B fp16 (human-centric · 229 MB)</option>
-        <option value="sapiens2-int8">Sapiens2-0.1B int8 (human-centric · 116 MB)</option>
-        <option value="sapiens2-fp32">Sapiens2-0.1B fp32 (human-centric · 458 MB)</option>
-        <option value="chrome-ai">Chrome AI · Gemini Nano (built-in · 0 MB + 134 MB text)</option>
-        <option value="openai">Remote endpoint · OpenAI-compatible (uploads thumbnails)</option>
-        <!-- SmolVLM2 tiers are appended here at startup from src/vlmTiers.ts so
-             the labels and download sizes cannot drift from the tier table.
-             The whole list is then re-ordered by benchmark rank for this
-             device (src/modelRanking.ts). -->
-        <optgroup id="vlm-tier-group" label="Video-native (runs in a worker)"></optgroup>
+  <!-- Floating Top Toolbar -->
+  <header class="toolbar">
+    <div class="toolbar-group">
+      <button id="open-btn" class="btn btn-primary" type="button">Open Folder</button>
+      <button id="overnight-btn" class="btn" type="button" title="Unattended multi-model batch embedding">Overnight</button>
+      <select id="model-quick" class="quick-select" aria-label="Embedding model">
+        <option value="embeddinggemma2">EmbeddingGemma 2</option>
+        <option value="sapiens2-fp16">Sapiens2 fp16</option>
+        <option value="sapiens2-int8">Sapiens2 int8</option>
+        <option value="openai">Remote API</option>
       </select>
-      <div class="setting-hint">Sapiens2 is pretrained on 1B human images — better for photos of people. Chrome AI uses the browser's built-in Gemini Nano to describe images (Chrome 138+ only, requires <code>chrome://flags/#prompt-api-for-gemini-nano</code>). Takes effect on next model load. Switching requires a page reload.</div>
     </div>
 
-    <div class="setting-item">
-      <label for="embed-profile-select">Image budget (EmbeddingGemma 2)</label>
-      <select id="embed-profile-select" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;">
-        <option value="auto">Auto (light on phones and Chromebooks)</option>
-        <option value="light">Light — faster, less detail, gentler on the GPU</option>
-        <option value="full">Full — more detail, needs a stronger GPU</option>
-      </select>
-      <div class="setting-hint">How many image tokens each photo gets. Switch to Light if the GPU resets while embedding. Each choice keeps its own cache, and changing it reloads the page.</div>
+    <div class="toolbar-spacer"></div>
+
+    <div class="toolbar-group">
+      <button id="clear-similar-btn" class="btn btn-primary" type="button" hidden>Clear Similar</button>
+      <button id="recenter-btn" class="btn" type="button" title="Fit map to screen" hidden>Fit</button>
+      <span id="device-badge" class="meta-tag hide-sm">Detecting…</span>
+      <span id="cache-badge" class="meta-tag hide-sm">0 cached</span>
+      <button id="settings-btn" class="btn" type="button" title="Settings">Settings</button>
     </div>
+  </header>
 
-    <div class="setting-item">
-      <label>Model Download Host</label>
-      <input type="text" id="custom-model-host" placeholder="https://huggingface.co" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;box-sizing:border-box;">
-      <div class="setting-hint">For offline/corporate networks: a HuggingFace-compatible mirror or proxy base URL (e.g. Artifactory). Leave blank to use huggingface.co.</div>
-    </div>
+  <input id="file-input" type="file" webkitdirectory directory multiple accept="image/*,video/*" hidden>
 
-    <div class="setting-item" id="openai-setting">
-      <label>Remote Endpoint</label>
-      <input type="text" id="openai-base-url" placeholder="http://localhost:11434/v1" autocomplete="off" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;box-sizing:border-box;">
-      <div class="setting-hint">Any OpenAI-compatible API root. Examples: <code>http://localhost:11434/v1</code> (Ollama), <code>https://openrouter.ai/api/v1</code>. A bare host works — <code>/v1</code> is added for you. From the https site, a remote server must be https too (plain http only works for localhost): on a rented GPU, <code>cloudflared tunnel --url http://localhost:8000</code> gives you an https URL.</div>
-
-      <label style="margin-top:10px;display:block;">API Key</label>
-      <form id="openai-key-form" style="margin:0">
-        <input type="password" id="openai-key" placeholder="Leave blank for local servers" autocomplete="off" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;box-sizing:border-box;">
-      </form>
-      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--text-dim);">
-        <input type="checkbox" id="openai-remember"> Remember key on this device
-      </label>
-      <div class="setting-hint">Unchecked, the key is kept only until you close the tab. It is never written to your settings and never sent to error reporting.</div>
-
-      <label style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span>Model</span>
-        <button id="openai-find-models" style="font-size:11px;padding:2px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text-dim);border-radius:4px;cursor:pointer;">Find image models</button>
-      </label>
-      <input type="text" id="openai-model" list="openai-model-list" placeholder="e.g. nomic-embed-vision-v1.5" autocomplete="off" style="width:100%;margin-top:6px;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;box-sizing:border-box;">
-      <datalist id="openai-model-list"></datalist>
-      <div id="openai-models-result" class="setting-hint" style="margin-top:6px;"></div>
-
-      <button id="openai-test" style="margin-top:10px;font-size:12px;padding:6px 12px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;cursor:pointer;">Test connection</button>
-      <div id="openai-test-result" class="setting-hint" style="margin-top:6px;"></div>
-
-      <div class="setting-hint" style="margin-top:8px;">
-        <strong>This mode uploads your photos.</strong> Each image is downscaled to a small JPEG and sent to the endpoint above. Everything else in this app stays on your device. Changing any field here requires a page reload, because cached embeddings from a different model cannot be reused.
+  <!-- Minimal Empty State -->
+  <main id="empty-state">
+    <div class="empty-card">
+      <h1>Media Clusterer</h1>
+      <p>Fast, private visual clustering for photos and videos. Pick a folder to map poses, outfits, scenes, and styles locally.</p>
+      <div class="empty-actions">
+        <button id="empty-open-btn" class="btn btn-primary" type="button">Open Folder</button>
+        <button id="empty-overnight-btn" class="btn" type="button">Overnight Batch</button>
       </div>
     </div>
+  </main>
 
-    <div class="setting-item" id="chrome-ai-prompt-setting">
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span>Chrome AI Describe Prompt</span>
-        <button id="chrome-ai-prompt-reset" style="font-size:11px;padding:2px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text-dim);border-radius:4px;cursor:pointer;">Reset</button>
-      </label>
-      <textarea id="chrome-ai-prompt" rows="4" style="width:100%;margin-top:6px;padding:8px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;font-size:12px;resize:vertical;font-family:inherit;box-sizing:border-box;"></textarea>
-      <div class="setting-hint">The prompt sent to Gemini Nano to describe each image. Changes apply to new embeddings only. Only shown when Chrome AI is selected.</div>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span>Random Sample Size</span>
-        <input type="number" id="random-sample-size" value="100" style="width:72px;padding:4px 6px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:4px;text-align:center;">
-      </label>
-      <div class="setting-hint">When a folder has more than this many files, load a random sample of that size. Set to 0 to load all files.</div>
-    </div>
-
-    <div class="setting-item">
-      <label>Thumbnail Density</label>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span style="font-size:12px;color:var(--text-dim);">Tight</span>
-        <input type="range" id="density-slider" min="0.1" max="2.5" step="0.1" value="1.0" style="flex:1;accent-color:var(--primary);cursor:pointer;">
-        <span style="font-size:12px;color:var(--text-dim);">Sparse</span>
-      </div>
-    </div>
-
-    <div class="setting-item">
-      <label>Render Budget (FPS vs Quality)</label>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span style="font-size:12px;color:var(--text-dim);">Fast</span>
-        <input type="range" id="draw-budget-slider" min="50" max="1000" step="50" value="400" style="flex:1;accent-color:var(--primary);cursor:pointer;">
-        <span style="font-size:12px;color:var(--text-dim);">Best</span>
-      </div>
-    </div>
-
-    <div class="setting-item">
-      <label>Search: show top <span id="search-percent-label">20</span>% of photos</label>
-      <input type="range" id="search-percent-slider" min="1" max="100" step="1" value="20" style="width:100%;accent-color:var(--primary);cursor:pointer;">
-    </div>
-
-    <div class="setting-item">
-      <label>Slideshow: <span id="slideshow-seconds-label">3</span>s per photo</label>
-      <input type="range" id="slideshow-seconds-slider" min="1" max="15" step="1" value="3" style="width:100%;accent-color:var(--primary);cursor:pointer;">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;margin-top:8px;">
-        <input type="checkbox" id="slideshow-cut-videos-toggle" style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Slideshow cuts videos at the timer (off: waits for each video to end)
-      </label>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="enable-search-toggle" style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Enable Text Search (requires 134MB model)
-      </label>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="find-faces-toggle" style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Find faces and group them into people
-      </label>
-      <div class="setting-hint">Runs on your device after a folder opens (about 10 MB of models, downloaded once). Tap a person in the strip at the top to highlight their photos. Face data stays on this device unless you export embeddings.</div>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="lazy-caption-toggle" style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Generate captions when viewing images (requires Chrome AI)
-      </label>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="loop-toggle" checked style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Loop Videos by Default
-      </label>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span>Embedding Batch Size</span>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input type="number" id="batch-size-slider" min="1" step="1" value="8" style="width:56px;padding:4px 6px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:4px;text-align:center;">
-          <button id="batch-size-auto-btn" style="font-size:11px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);background:var(--bg);color:var(--text-dim);cursor:pointer;">Auto</button>
+  <!-- Bottom Embedding Progress & Play/Pause HUD -->
+  <div class="hud">
+    <div id="status-bar" hidden>
+      <button id="embed-toggle-btn" class="btn btn-primary" type="button" hidden>
+        <span id="embed-toggle-icon" aria-hidden="true">▶</span>
+        <span id="embed-toggle-label">Resume</span>
+      </button>
+      <div class="hud-main">
+        <div class="hud-row">
+          <span id="progress-count" hidden>0 / 0</span>
+          <span id="status">Ready</span>
         </div>
-      </label>
-      <div class="setting-hint">Higher = faster embedding. ⚠️ Too high may crash on low-memory devices.</div>
-    </div>
-
-    <div class="setting-item">
-      <label>Saved Embeddings</label>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
-        <button id="bundle-export" class="bundle-btn">Export file</button>
-        <button id="bundle-import" class="bundle-btn">Import file</button>
-        <button id="bundle-folder" class="bundle-btn" title="Pick your photo folder; its embeddings are written into it as media-clusterer.mcemb">Save into folder…</button>
+        <div id="progress-wrap" hidden><div id="progress-bar"></div></div>
       </div>
-      <input type="file" id="bundle-file" accept=".mcemb" hidden>
-      <div id="bundle-result" class="setting-hint"></div>
-      <div class="setting-hint">Moves embeddings and captions between devices, e.g. an overnight run on a desktop to your phone. Importing adds to what is here. A folder that holds a <code>media-clusterer.mcemb</code> is imported when you open it. Files are matched by SHA-256, so copies with a new modified date (phones, sync tools) still match.</div>
+      <button id="cancel-btn" class="btn btn-danger" type="button" title="Stop embedding" hidden>Stop</button>
     </div>
-
-    <div class="setting-item">
-      <label>Projection Method</label>
-      <select id="projection-select" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;">
-        <option value="UMAP">UMAP</option>
-        <option value="TSNE">t-SNE</option>
-        <option value="PCA">PCA</option>
-        <option value="ISOMAP">Isomap</option>
-        <option value="LLE">LLE</option>
-        <option value="MDS">MDS</option>
-        <option value="SAMMON">Sammon</option>
-        <option value="TriMap">TriMap</option>
-      </select>
-    </div>
-
-    <div class="setting-item">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="do-not-track-toggle" style="width:16px;height:16px;accent-color:var(--primary);cursor:pointer;">
-        Do Not Track (disable error reporting)
-      </label>
-      <div class="setting-hint">When enabled, no errors are sent to BugSink. Takes effect after page reload.</div>
-    </div>
-
-    <footer>
-      <small>Settings persist automatically in your browser cache.</small>
-    </footer>
-  </article>
-</dialog>
-
-<!-- ── Model download fallback dialog (offline / corporate proxy) ─────────── -->
-<!-- ── Overnight embedding (src/overnight.ts) ──────────────────────────────── -->
-<div id="overnight" hidden role="dialog" aria-modal="true" aria-labelledby="overnight-title">
-  <div class="on-inner">
-    <h2 id="overnight-title">🌙 Overnight embedding</h2>
-    <div id="overnight-folder" class="on-dim"></div>
-    <section id="overnight-setup">
-      <p>Pick the models to run. Each one embeds every selected file it has not embedded yet, one model after another. Photos are not shown. Keep this tab open and in front; the screen is kept awake while it runs.</p>
-      <div id="overnight-models"></div>
-      <label id="overnight-sample-row" class="on-pick" hidden><input type="checkbox" id="overnight-sample"> <span id="overnight-sample-label"></span></label>
-      <label class="on-pick"><input type="checkbox" id="overnight-save-bundle"> When done, save the embeddings into this folder (media-clusterer.mcemb), for another device to import</label>
-      <details id="overnight-remote"><summary class="on-dim">Remote endpoint settings</summary></details>
-      <button id="overnight-start">Start</button><button id="overnight-cancel" class="secondary">Cancel</button>
-    </section>
-    <section id="overnight-run" hidden>
-      <div id="overnight-pct" aria-live="off">0%</div>
-      <div class="on-bar"><div id="overnight-bar"></div></div>
-      <div id="overnight-line" aria-live="polite"></div>
-      <div id="overnight-model-rows"></div>
-      <div id="overnight-stats" class="on-dim"></div>
-      <button id="overnight-stop" class="secondary">Stop</button><button id="overnight-close" hidden>Close</button>
-    </section>
   </div>
-</div>
 
-<!-- ── Folder filter dialog: shown after every folder scan ─────────────────── -->
-<dialog id="filter-modal">
-  <article class="pico">
-    <header>
-      <p><strong>🔎 Filter folder</strong></p>
-    </header>
-    <form id="filter-form" method="dialog">
-      <div class="setting-item">
-        <label>Type</label>
-        <div class="filter-types">
-          <label><input type="checkbox" name="images"> 📷 Photos</label>
-          <label><input type="checkbox" name="videos"> ▶ Videos</label>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Full-Screen Native Media Viewer -->
+  <dialog id="viewer-modal">
+    <div class="viewer-shell">
+      <div class="viewer-top">
+        <div class="viewer-title">
+          <div id="viewer-filename"></div>
+          <div id="viewer-meta"></div>
+        </div>
+        <div class="row-inline">
+          <button id="viewer-similar-btn" class="btn btn-primary" type="button">Find Similar</button>
+          <button id="viewer-close" class="btn" type="button" aria-label="Close">Close</button>
         </div>
       </div>
-      <div class="setting-item">
-        <label>Date taken</label>
-        <div class="filter-pair"><input type="date" name="createdFrom" aria-label="Taken from"> to <input type="date" name="createdTo" aria-label="Taken to"></div>
-        <div class="setting-hint">From EXIF; files without it use the modified date. Reads the start of each photo, so it is slower on big folders.</div>
+
+      <div id="viewer-stage">
+        <img id="viewer-img" alt="" hidden>
+        <video id="viewer-video" controls playsinline hidden></video>
+        <button id="viewer-nav-left" class="viewer-nav" type="button" aria-label="Left neighbor">‹</button>
+        <button id="viewer-nav-right" class="viewer-nav" type="button" aria-label="Right neighbor">›</button>
+        <button id="viewer-nav-up" class="viewer-nav" type="button" aria-label="Up neighbor">⌃</button>
+        <button id="viewer-nav-down" class="viewer-nav" type="button" aria-label="Down neighbor">⌄</button>
       </div>
-      <div class="setting-item">
-        <label>Date modified</label>
-        <div class="filter-pair"><input type="date" name="modifiedFrom" aria-label="Modified from"> to <input type="date" name="modifiedTo" aria-label="Modified to"></div>
+
+      <div class="viewer-bottom">
+        <button id="viewer-prev-btn" class="btn" type="button" title="Previous chronologically (P)">← Prev Date</button>
+        <button id="viewer-next-btn" class="btn" type="button" title="Next chronologically (N)">Next Date →</button>
       </div>
-      <div class="setting-item">
-        <label>File size (MB)</label>
-        <div class="filter-pair"><input type="number" name="minSizeMB" min="0" step="any" placeholder="min" aria-label="Minimum size MB"> to <input type="number" name="maxSizeMB" min="0" step="any" placeholder="max" aria-label="Maximum size MB"></div>
-      </div>
-      <div class="setting-item">
-        <label>Video length (seconds)</label>
-        <div class="filter-pair"><input type="number" name="minDurationSec" min="0" step="any" placeholder="min" aria-label="Minimum video seconds"> to <input type="number" name="maxDurationSec" min="0" step="any" placeholder="max" aria-label="Maximum video seconds"></div>
-        <div class="setting-hint">Applies to videos only; photos are not affected. Videos whose length can't be read are left out.</div>
-      </div>
-      <div class="setting-item">
-        <label for="filter-embedded">Already embedded</label>
-        <select id="filter-embedded" name="embedded">
-          <option value="any">Don't care</option>
-          <option value="current">Yes, by the current model</option>
-          <option value="some-model">Yes, by any model</option>
-          <option value="none">No, by no model</option>
+    </div>
+  </dialog>
+
+  <!-- Settings Dialog -->
+  <dialog id="settings-modal">
+    <div class="dialog-head">
+      <h2>Settings</h2>
+      <button id="settings-close" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="setting-model">Embedding Model</label>
+        <select id="setting-model">
+          <option value="embeddinggemma2">EmbeddingGemma 2 (visual + scenes, WebGPU/WebNN)</option>
+          <option value="sapiens2-fp16">Sapiens2 fp16 (human pose, clothes, proportions)</option>
+          <option value="sapiens2-int8">Sapiens2 int8 (lightweight human, 116 MB)</option>
+          <option value="openai">Remote API (OpenAI-compatible /v1/embeddings)</option>
         </select>
       </div>
-      <footer>
-        <div id="filter-count" aria-live="polite" style="margin-bottom:10px;"></div>
-        <button type="button" id="filter-reset" class="secondary">Reset</button>
-        <button type="button" id="filter-cancel" class="secondary">Cancel</button>
-        <button type="submit" id="filter-load">Load</button>
-      </footer>
-    </form>
-  </article>
-</dialog>
 
-<dialog id="openai-consent-modal">
-  <article class="pico">
-    <header>
-      <p><strong>📤 Send your photos to <span id="openai-consent-host">this endpoint</span>?</strong></p>
-    </header>
+      <div class="field">
+        <label for="setting-profile">EmbeddingGemma 2 Compute Budget</label>
+        <select id="setting-profile">
+          <option value="auto">Auto (Light on mobile, Full on desktop)</option>
+          <option value="light">Light (70 tokens, faster &amp; lower VRAM)</option>
+          <option value="full">Full (280 tokens, highest visual detail)</option>
+        </select>
+      </div>
 
-    <div class="about-section">
-      <p>
-        Remote mode works by <strong>uploading your images</strong>. Each photo is downscaled to a small
-        JPEG and sent to <strong><span id="openai-consent-host-2">this endpoint</span></strong> to be
-        embedded there instead of in your browser.
+      <div class="field">
+        <label for="setting-projection">2D Map Projection</label>
+        <select id="setting-projection">
+          <option value="UMAP">UMAP (balanced local + global structure)</option>
+          <option value="TSNE">t-SNE (tight local visual clusters)</option>
+          <option value="PCA">PCA (instant linear overview)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="setting-density">
+          <span>Map Spacing</span>
+          <span id="setting-density-val">1.0×</span>
+        </label>
+        <input id="setting-density" type="range" min="0.5" max="2.5" step="0.1" value="1.0">
+      </div>
+
+      <div class="field">
+        <label for="setting-budget">
+          <span>Visible Thumbnail Budget</span>
+          <span id="setting-budget-val">400</span>
+        </label>
+        <input id="setting-budget" type="range" min="80" max="1000" step="20" value="400">
+      </div>
+
+      <label class="check-row">
+        <input id="setting-loop-videos" type="checkbox">
+        <span>Loop videos in viewer</span>
+      </label>
+
+      <label class="check-row">
+        <input id="setting-viewer-only" type="checkbox">
+        <span>Viewer-only mode (folder grid without AI embedding)</span>
+      </label>
+
+      <label class="check-row">
+        <input id="setting-dnt" type="checkbox">
+        <span>Disable error &amp; performance telemetry (Sentry/Rustrak)</span>
+      </label>
+
+      <hr class="section-divider">
+
+      <div id="openai-section" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="field">
+          <label for="setting-openai-url">Remote API Base URL</label>
+          <input id="setting-openai-url" type="url" placeholder="http://localhost:8000/v1">
+        </div>
+        <div class="field">
+          <label for="setting-openai-key">Remote API Key (optional for local servers)</label>
+          <input id="setting-openai-key" type="password" autocomplete="off" placeholder="sk-...">
+        </div>
+        <label class="check-row">
+          <input id="setting-openai-remember" type="checkbox">
+          <span>Remember API key in localStorage (otherwise session only)</span>
+        </label>
+        <div class="field">
+          <label for="setting-openai-model">Remote Model ID</label>
+          <input id="setting-openai-model" type="text" placeholder="e.g. Qwen/Qwen3-VL-Embedding-2B">
+        </div>
+        <div class="field">
+          <label for="setting-openai-width">Max Upload Longest Edge (px)</label>
+          <input id="setting-openai-width" type="number" min="128" max="2048" step="32" value="384">
+        </div>
+        <div class="row-inline">
+          <button id="openai-test-btn" class="btn" type="button">Test Endpoint</button>
+          <span id="openai-test-result" class="hint"></span>
+        </div>
+      </div>
+
+      <hr class="section-divider">
+
+      <div class="field">
+        <label for="setting-model-host">Custom HuggingFace Mirror / Proxy (optional)</label>
+        <input id="setting-model-host" type="url" placeholder="https://huggingface.co">
+      </div>
+
+      <div class="row-inline" style="justify-content:space-between;">
+        <span id="settings-cache-count" class="hint">0 cached vectors</span>
+        <button id="clear-cache-btn" class="btn btn-danger" type="button">Clear Vector Cache</button>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <span id="settings-version" class="hint"></span>
+      <button id="settings-save" class="btn btn-primary" type="button">Save</button>
+    </div>
+  </dialog>
+
+  <!-- One-time Remote API Upload Consent Dialog -->
+  <dialog id="openai-consent-modal">
+    <div class="dialog-head">
+      <h2>Confirm Remote Upload</h2>
+    </div>
+    <div class="dialog-body">
+      <p style="margin:0;line-height:1.5;">
+        Remote API mode will send downscaled thumbnails of your selected photos to
+        <strong id="consent-host"></strong> for embedding. Cached results stay in your browser.
       </p>
-      <p>
-        What that means depends entirely on who runs that endpoint. If it is a server on your own machine
-        or network, the images do not leave it. If it is a third-party API, your photos are sent to that
-        company and handled under their terms — including any retention or training policy they apply.
-      </p>
-      <p>
-        Only the downscaled JPEGs and your model choice are sent. Filenames, folder paths and EXIF data
-        stay on your device. Every other mode in this app runs entirely offline.
-      </p>
     </div>
-
-    <footer>
-      <button id="openai-consent-cancel" class="secondary">Cancel</button>
-      <button id="openai-consent-accept">Upload to this endpoint</button>
-    </footer>
-  </article>
-</dialog>
-
-<dialog id="model-fallback-modal">
-  <article class="pico">
-    <header>
-      <button id="model-fallback-close" rel="prev" aria-label="Close"></button>
-      <p><strong>📡 Couldn't download the model</strong></p>
-    </header>
-
-    <div class="about-section">
-      <p>The model couldn't be fetched from huggingface.co — you may be offline or behind a corporate proxy/firewall. Pick one of the options below, then press Retry.</p>
+    <div class="dialog-foot">
+      <button id="consent-cancel" class="btn" type="button">Cancel</button>
+      <button id="consent-accept" class="btn btn-primary" type="button">Allow &amp; Continue</button>
     </div>
+  </dialog>
 
-    <div class="setting-item">
-      <label>Direct download links</label>
-      <ul id="model-fallback-urls" style="list-style:none;padding:0;margin:0;font-size:12px;word-break:break-all;line-height:1.6;"></ul>
-      <div class="setting-hint">Download these on a connected machine (click to open, or copy for curl/wget), then use option A.</div>
+  <!-- Overnight Unattended Batch Overlay (OLED Black) -->
+  <section id="overnight" hidden>
+    <div class="overnight-box">
+      <div class="overnight-head">
+        <h2>Overnight Batch Embedder</h2>
+        <button id="overnight-close-btn" class="btn" type="button">Close</button>
+      </div>
+
+      <div class="row-inline" style="justify-content:space-between;">
+        <button id="overnight-pick-btn" class="btn" type="button">Choose Folder</button>
+        <span id="overnight-folder-info" class="hint">No folder selected</span>
+      </div>
+
+      <div id="overnight-models" class="overnight-models">
+        <label class="check-row"><input type="checkbox" value="embeddinggemma2" checked><span>EmbeddingGemma 2 (visual + scenes)</span></label>
+        <label class="check-row"><input type="checkbox" value="sapiens2-fp16"><span>Sapiens2 fp16 (human pose &amp; outfits)</span></label>
+        <label class="check-row"><input type="checkbox" value="sapiens2-int8"><span>Sapiens2 int8 (lightweight human)</span></label>
+        <label class="check-row"><input type="checkbox" value="openai"><span>Remote API (OpenAI-compatible)</span></label>
+      </div>
+
+      <div id="overnight-pct">0%</div>
+      <div class="overnight-track"><div id="overnight-bar"></div></div>
+      <div id="overnight-summary" class="hint">Select a folder and one or more models, then start. Screen stays awake automatically.</div>
+      <div id="overnight-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <div id="overnight-meta" class="hint"></div>
+
+      <div class="row-inline">
+        <button id="overnight-start-btn" class="btn btn-primary" type="button" disabled>Start Overnight Run</button>
+        <button id="overnight-stop-btn" class="btn btn-danger" type="button" hidden>Stop</button>
+        <button id="overnight-open-map-btn" class="btn btn-primary" type="button" hidden>Open on Map</button>
+      </div>
     </div>
+  </section>
 
-    <div class="setting-item">
-      <label>A) Upload from local files</label>
-      <input type="file" id="model-fallback-file" style="width:100%;font-size:12px;color:var(--text-main);">
-      <div class="setting-hint" id="model-fallback-file-hint"></div>
-    </div>
-
-    <div class="setting-item">
-      <label>B) Use an alternative host (corporate proxy / Artifactory)</label>
-      <input type="text" id="model-fallback-host" placeholder="https://hf-mirror.example.com" style="width:100%;padding:9px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text-main);border-radius:6px;outline:none;font-size:13px;box-sizing:border-box;">
-      <div class="setting-hint">A HuggingFace-compatible base URL. Saved to Settings and reused for future downloads. Leave blank to use huggingface.co.</div>
-    </div>
-
-    <footer style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
-      <button id="model-fallback-cancel" class="secondary" style="width:auto;margin:0;">Cancel</button>
-      <button id="model-fallback-retry" class="primary" style="width:auto;margin:0;">Retry</button>
-    </footer>
-  </article>
-</dialog>
-
-<dialog id="webgpu-help-modal">
-  <article class="pico">
-    <header>
-      <button id="webgpu-help-close" rel="prev" aria-label="Close"></button>
-      <p><strong id="webgpu-help-title">⚠️ WebGPU is turned off for this GPU</strong></p>
-    </header>
-    <div class="about-section">
-      <p id="webgpu-help-why"></p>
-      <ol style="padding-left:20px;line-height:1.7;">
-        <li>Copy this address and paste it into the address bar:<br>
-          <code id="webgpu-help-url" style="user-select:all;word-break:break-all;"></code>
-          <button id="webgpu-help-copy" class="secondary" style="width:auto;margin:4px 0 0;padding:4px 10px;font-size:12px;">Copy</button>
-        </li>
-        <li>Set <strong>Unsafe WebGPU Support</strong> to <strong>Enabled</strong>.</li>
-        <li id="webgpu-help-accel" hidden>Also check <code>chrome://settings/system</code> → <strong>Use graphics acceleration when available</strong> is on.</li>
-        <li>Tap <strong>Relaunch</strong>, then reopen this page.</li>
-      </ol>
-      <p class="setting-hint">Chrome keeps WebGPU off on GPUs or drivers with known bugs, so with the flag on, embedding may be slow or the GPU may reset. Turn the flag back to Default if that happens.</p>
-    </div>
-    <footer style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
-      <button id="webgpu-help-never" class="secondary" style="width:auto;margin:0;">Don't show again</button>
-      <button id="webgpu-help-ok" class="primary" style="width:auto;margin:0;">OK</button>
-    </footer>
-  </article>
-</dialog>
-
-<script type="module" src="/src/app.ts"></script>
-
-<!-- ── EXIF detail dialog ──────────────────────────────────────────────────── -->
-<dialog id="exif-dialog" style="
-  background:var(--surface);color:var(--text-main);
-  border:1px solid var(--border);border-radius:12px;
-  padding:0;width:min(480px,94vw);max-height:80vh;
-  flex-direction:column;overflow:hidden;
-">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);flex-shrink:0;">
-    <span id="exif-dialog-title" style="font-weight:600;font-size:14px;">EXIF Data</span>
-    <button id="exif-dialog-close" style="background:none;border:none;color:var(--text-dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1;">✕</button>
-  </div>
-  <div id="exif-dialog-body" style="overflow-y:auto;padding:14px 18px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;"></div>
-</dialog>
+  <script type="module" src="/src/app.ts"></script>
 </body>
 </html>

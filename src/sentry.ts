@@ -1,21 +1,60 @@
 import * as Sentry from '@sentry/browser'
 import { captureConsoleIntegration } from '@sentry/browser'
 
-// Read doNotTrack from persisted settings before the app initialises.
-// This module is a side-effect import that runs at startup, so we read
-// localStorage directly rather than going through the settings object.
-const _saved = localStorage.getItem('mc_settings')
-const _doNotTrack: boolean = _saved ? (JSON.parse(_saved).doNotTrack ?? false) : false
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0'])
 
-// Only real deployments report. Local dev servers, e2e runs and branch previews
-// (<branch>.media-clusterer.pages.dev) trip deliberate failures such as the
-// truncated-video fixture and filled Bugsink with them.
-const _prodHosts = ['barakplasma.github.io', 'media-clusterer.pages.dev']
+function readDoNotTrack(): boolean {
+  try {
+    const raw = localStorage.getItem('mc_settings')
+    return raw ? Boolean(JSON.parse(raw).doNotTrack) : false
+  } catch {
+    return false
+  }
+}
 
-Sentry.init({
-  dsn: 'https://2718c4a234b04fdcb3a5d3a10c50c4c2@rustrak.526462738.xyz/4',
-  release: __APP_VERSION__,
-  enabled: !_doNotTrack && _prodHosts.includes(location.hostname),
-  sendDefaultPii: false,
-  integrations: [captureConsoleIntegration({ levels: ['error'] })]
-})
+export function initSentry(): void {
+  Sentry.init({
+    dsn: 'https://8d5db9571d3d482f8166c55c2ffaf1bd@rustrak.526462738.xyz/8',
+    release: __APP_VERSION__,
+    enabled: !readDoNotTrack() && !LOCAL_HOSTS.has(location.hostname),
+    sendDefaultPii: false,
+    integrations: [captureConsoleIntegration({ levels: ['error'] })]
+  })
+}
+
+export async function reportGpuFailure(model: string, done: number, total: number, reason: string): Promise<void> {
+  try {
+    const gpu = await navigator.gpu?.requestAdapter().catch(() => null)
+    Sentry.setContext('gpu', {
+      vendor: gpu?.info?.vendor,
+      architecture: gpu?.info?.architecture,
+      device: gpu?.info?.device,
+      description: gpu?.info?.description,
+      maxBufferSize: gpu?.limits?.maxBufferSize,
+      maxStorageBufferBindingSize: gpu?.limits?.maxStorageBufferBindingSize,
+      deviceMemoryGB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      reason: reason.slice(0, 300)
+    })
+  } catch {
+    /* best-effort context */
+  }
+  console.error(`GPU device lost while embedding: ${model}, ${done}/${total} files`)
+}
+
+export function reportPerformanceMetric(
+  model: string,
+  device: string,
+  embedded: number,
+  elapsedSec: number
+): void {
+  if (embedded < 5 || elapsedSec <= 0) return
+  Sentry.setContext('performance', {
+    model,
+    device,
+    embedded,
+    elapsedSec: Number(elapsedSec.toFixed(2)),
+    filesPerSec: Number((embedded / elapsedSec).toFixed(2))
+  })
+}
+
+initSentry()

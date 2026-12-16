@@ -1,7 +1,5 @@
-name: E2E (WebGPU)
+name: E2E
 
-# EmbeddingGemma 2 end to end on a real GPU: GitHub's macOS arm64 runners give
-# Chrome the Apple GPU through WebGPU (Linux/Windows runners only get SwiftShader).
 on:
   pull_request:
   push:
@@ -12,21 +10,34 @@ permissions:
   contents: read
 
 jobs:
-  # The CPU suite (`npm test`) runs on an ordinary Linux runner in deploy.yml; these need a Mac for the GPU.
-  e2e:
+  cpu:
+    name: e2e (desktop & mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
+  gpu:
     name: e2e (${{ matrix.name }})
-    runs-on: macos-latest # macos-26 (arm64); GitHub retires macos-14 on 2026-11-02
-    timeout-minutes: 60 # the WebNN run downloads the 880 MB fp16 model
+    runs-on: macos-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: webgpu
-            project: desktop
+            project: desktop-gpu
           - name: webnn
-            project: webnn
-    # Chrome on the Mac runner has a real WebNN backend (ORT's WebNN provider takes ~99% of the graph). The
-    # webnn spec fails, rather than quietly using WebGPU, if the app does not end up on WebNN.
+            project: mobile-webnn
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -37,8 +48,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright test --project=${{ matrix.project }}
-
-  # Safari: e2e/safari/ (node:test + safaridriver) is kept but has no job.
-  # Safari 26.6 on GitHub's macos-26 runner returns no WebGPU adapter (Chrome
-  # on the same runners gets the Apple GPU). Add a macos job running
-  # `node --test e2e/safari/embeddinggemma2.test.mjs` once it does.

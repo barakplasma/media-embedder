@@ -4,14 +4,15 @@
   "description": "Local AI media clusterer with semantic search for photos and videos",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 3000",
+    "dev": "vite --bypass-lock",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test --project=cpu",
+    "test": "playwright test --project=cpu-desktop --project=cpu-mobile",
     "type-check": "tsc --noEmit",
+    "lint": "tsc --noEmit",
     "deploy": "npm run build && wrangler pages deploy dist --project-name media-clusterer",
     "prepare": "husky",
-    "test:gpu": "playwright test --project=phone --project=desktop"
+    "test:gpu": "playwright test --project=desktop-gpu --project=mobile-webnn"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
@@ -36,13 +37,8 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.1",
-    "@modernized/exifr": "^8.0.1",
-    "@picocss/pico": "^2.1.1",
     "@saehrimnir/druidjs": "^0.8.0",
     "@sentry/browser": "^10.54.0",
-    "onnxruntime-web": "^1.26.0",
-    "p-limit": "^7.3.0",
-    "solid-js": "^1.9.18",
-    "vite-plugin-solid": "^2.11.15"
+    "onnxruntime-web": "^1.26.0"
   }
 }

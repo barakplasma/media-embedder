@@ -7,8 +7,6 @@
     "resolveJsonModule": true,
     "types": ["node", "@webgpu/types"],
     "strict": true,
-    "jsx": "preserve",
-    "jsxImportSource": "solid-js",
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -16,6 +14,6 @@
     "declaration": true,
     "outDir": "./dist"
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }
