@@ -25,12 +25,12 @@ Try it: <https://barakplasma.github.io/media-embedder/>
 
 ## 🧠 Models
 
-| Model | Best for | Runs on |
-| --- | --- | --- |
+| Model                          | Best for                                                                     | Runs on                  |
+|--------------------------------|------------------------------------------------------------------------------|--------------------------|
 | **EmbeddingGemma 2** (default) | general visual content and scenes; images, video and text in one 768-d space | WebNN fp16, or WebGPU q4 |
-| **Sapiens2 fp16** | human pose, clothes and proportions | browser |
-| **Sapiens2 int8** | lighter human model (116 MB) | browser |
-| **Remote API** | any OpenAI-compatible `/v1/embeddings` server (e.g. self-hosted) | your server |
+| **Sapiens2 fp16**              | human pose, clothes and proportions                                          | browser                  |
+| **Sapiens2 int8**              | lighter human model (116 MB)                                                 | browser                  |
+| **Remote API**                 | any OpenAI-compatible `/v1/embeddings` server (e.g. self-hosted)             | your server              |
 
 EmbeddingGemma 2 has a compute budget: **Light** (70 image tokens, faster, less VRAM), **Full** (280 tokens, most detail) or **Auto** (Light on mobile, Full on desktop).
 
