@@ -360,6 +360,10 @@ export async function imageToDataURL(
   }
 }
 
+const UNSUPPORTED_CONTENT_PART = /Unsupported embedding content part type/
+/** Base URLs that only accept omlx-style `items: [{ image }]` image batches. */
+const itemsFormatHosts = new Set<string>()
+
 export async function embedImages(
   cfg: OpenAICompatConfig,
   dataUrls: string[],
@@ -375,15 +379,27 @@ export async function embedImages(
   const results = await Promise.all(
     batches.map((batch) =>
       limit(async () => {
-        const json = await requestJSON<EmbeddingsResponse>(
-          cfg,
-          '/embeddings',
-          {
-            model: cfg.model,
-            input: batch.map((url) => ({ content: [{ type: 'image_url', image_url: { url } }] }))
-          },
-          signal
-        )
+        const itemsBody = { model: cfg.model, items: batch.map((image) => ({ image })) }
+        if (itemsFormatHosts.has(cfg.baseUrl)) {
+          return parseEmbeddings(await requestJSON<EmbeddingsResponse>(cfg, '/embeddings', itemsBody, signal), batch.length, host)
+        }
+        let json: EmbeddingsResponse
+        try {
+          json = await requestJSON<EmbeddingsResponse>(
+            cfg,
+            '/embeddings',
+            {
+              model: cfg.model,
+              input: batch.map((url) => ({ content: [{ type: 'image_url', image_url: { url } }] }))
+            },
+            signal
+          )
+        } catch (err) {
+          // omlx reads a list in `input` as the parts of ONE embedding and rejects the wrapper; it batches via `items`.
+          if (!(err instanceof OpenAICompatError) || !UNSUPPORTED_CONTENT_PART.test(err.message)) throw err
+          itemsFormatHosts.add(cfg.baseUrl)
+          json = await requestJSON<EmbeddingsResponse>(cfg, '/embeddings', itemsBody, signal)
+        }
         return parseEmbeddings(json, batch.length, host)
       })
     )

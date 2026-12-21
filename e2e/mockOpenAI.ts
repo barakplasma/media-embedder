@@ -37,7 +37,8 @@ function deterministicVector(seedStr: string, dim: number): number[] {
   return vec.map((v) => v * inv)
 }
 
-export async function startMockOpenAIServer(dim = 16): Promise<MockOpenAIServer> {
+/** `omlx` mimics omlx: a list of objects in `input` is rejected; image batches go in `items`. */
+export async function startMockOpenAIServer(dim = 16, flavor: 'openai' | 'omlx' = 'openai'): Promise<MockOpenAIServer> {
   const stats = {
     totalRequests: 0,
     probeRequests: 0,
@@ -68,7 +69,7 @@ export async function startMockOpenAIServer(dim = 16): Promise<MockOpenAIServer>
 
     const chunks: Buffer[] = []
     for await (const c of req) chunks.push(c as Buffer)
-    let body: { input?: unknown[]; model?: string }
+    let body: { input?: unknown[]; items?: unknown[]; model?: string }
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch {
@@ -80,7 +81,12 @@ export async function startMockOpenAIServer(dim = 16): Promise<MockOpenAIServer>
     stats.totalRequests++
     stats.lastAuthHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : null
 
-    const inputs = Array.isArray(body.input) ? body.input : []
+    if (flavor === 'omlx' && Array.isArray(body.input) && body.input.some((i) => typeof i !== 'string')) {
+      res.writeHead(400, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ message: 'Unsupported embedding content part type: None', type: 'invalid_request_error' }))
+      return
+    }
+    const inputs = Array.isArray(body.input) ? body.input : Array.isArray(body.items) ? body.items : []
     const isProbe = inputs.length === 1 && typeof inputs[0] === 'string'
 
     if (isProbe) {
