@@ -327,6 +327,22 @@ test.describe('Media Clusterer end-to-end flows', () => {
     }
   })
 
+  test('omlx-style server that rejects content-part wrappers still embeds via items fallback', async ({ page }) => {
+    const omlx = await startMockOpenAIServer(16, 'omlx')
+    try {
+      await page.goto('/')
+      await configureRemoteInSettings(page, omlx.baseUrl)
+      await installFixturePicker(page, makeFixtureEntries(IMAGE_FIXTURES, 10)) // 40 images
+      await page.locator('#open-btn').click()
+      await page.locator('#consent-accept').click()
+      await expect(page.locator('#progress-count')).toHaveText('40 / 40', { timeout: 15_000 })
+      await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+      expect(omlx.stats.totalImagesEmbedded).toBe(40)
+    } finally {
+      await omlx.close()
+    }
+  })
+
   test('overnight batch mode embeds folder into IndexedDB and transitions cleanly to Open on Map', async ({ page }) => {
     await page.goto('/')
     await configureRemoteInSettings(page, mockServer.baseUrl)
