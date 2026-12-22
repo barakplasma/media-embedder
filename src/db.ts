@@ -134,3 +134,24 @@ export async function cacheClear(): Promise<void> {
     tx.onerror = () => reject(tx.error)
   })
 }
+
+// Last picked folder. Its own database, so clearing vectors keeps it.
+function folderStore<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('media-clusterer-folder', 1)
+    open.onupgradeneeded = () => open.result.createObjectStore('folder')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('folder', mode)
+      const req = run(tx.objectStore('folder'))
+      tx.oncomplete = () => {
+        open.result.close()
+        resolve(req.result as T)
+      }
+      tx.onabort = tx.onerror = () => reject(tx.error)
+    }
+  })
+}
+
+export const saveFolder = (dir: FileSystemDirectoryHandle) => folderStore('readwrite', (s) => s.put(dir, 'last'))
+export const loadFolder = () => folderStore<FileSystemDirectoryHandle | undefined>('readonly', (s) => s.get('last'))

@@ -14,7 +14,7 @@ import {
   searchByCosine,
   spreadPointsAsync
 } from './compute'
-import { cacheClear, cacheCount, cacheGetBatch } from './db'
+import { cacheClear, cacheCount, cacheGetBatch, loadFolder, saveFolder } from './db'
 import { disposeEmbedder, embedFilesPipelined, loadEmbedder, type PauseController } from './embedder'
 import { MapCanvas } from './mapCanvas'
 import { collectDirectoryFiles, collectInputFiles, makeCacheKey } from './media'
@@ -124,6 +124,7 @@ const fileInput = $<HTMLInputElement>('file-input')
 
 const emptyState = $<HTMLElement>('empty-state')
 const emptyOpenBtn = $<HTMLButtonElement>('empty-open-btn')
+const reopenBtn = $<HTMLButtonElement>('reopen-btn')
 const emptyOvernightBtn = $<HTMLButtonElement>('empty-overnight-btn')
 
 const statusBar = $<HTMLDivElement>('status-bar')
@@ -371,12 +372,12 @@ function ensureRemoteConsent(baseUrl: string): Promise<boolean> {
 // ── Folder Picking ───────────────────────────────────────────────────────────
 async function pickFolder(target: 'map' | 'overnight'): Promise<void> {
   filePickerTarget = target
+  pickSeq++
   if (typeof window.showDirectoryPicker === 'function') {
     try {
       const dir = await window.showDirectoryPicker({ mode: 'read' })
-      setStatus('Scanning folder…')
-      const files = await collectDirectoryFiles(dir, (n) => setStatus(`Scanning folder… ${n.toLocaleString()} files`))
-      await handlePickedFiles(files, target)
+      void saveFolder(dir).catch(() => {})
+      await handlePickedFiles(await scanFolder(dir), target)
       return
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') {
@@ -387,6 +388,47 @@ async function pickFolder(target: 'map' | 'overnight'): Promise<void> {
   }
   fileInput.value = ''
   fileInput.click()
+}
+
+function scanFolder(dir: FileSystemDirectoryHandle): Promise<PhotoFile[]> {
+  setStatus('Scanning folder…')
+  return collectDirectoryFiles(dir, (n) => setStatus(`Scanning folder… ${n.toLocaleString()} files`))
+}
+
+/** Bumped by every manual pick, so a slower automatic reopen never replaces the user's choice. */
+let pickSeq = 0
+
+type FolderPermission = FileSystemDirectoryHandle & {
+  queryPermission?: () => Promise<PermissionState>
+  requestPermission?: () => Promise<PermissionState>
+}
+
+async function reopenFolder(dir: FileSystemDirectoryHandle): Promise<void> {
+  const seq = ++pickSeq
+  try {
+    const files = await scanFolder(dir)
+    if (seq !== pickSeq) return
+    if (files.length === 0) return await handlePickedFiles(files, 'map')
+    // Cache only: reopening must never start a model download or an upload by itself.
+    await openFilesOnMap(files, undefined, true)
+  } catch {
+    setStatus(null)
+    showToast(`Could not reopen “${dir.name}”. Pick the folder again.`)
+  }
+}
+
+/** After a reload: reopen right away if access is still granted, else offer a one-click button. */
+async function restoreLastFolder(): Promise<void> {
+  const seq = pickSeq
+  const dir = (await loadFolder()) as FolderPermission | undefined
+  if (!dir?.queryPermission || seq !== pickSeq) return
+  if ((await dir.queryPermission()) === 'granted') return reopenFolder(dir)
+  reopenBtn.textContent = `Reopen “${dir.name}”`
+  reopenBtn.hidden = false
+  emptyOpenBtn.classList.remove('btn-primary')
+  reopenBtn.onclick = async () => {
+    if ((await dir.requestPermission?.()) === 'granted') await reopenFolder(dir)
+  }
 }
 
 fileInput.addEventListener('change', async () => {
@@ -415,7 +457,7 @@ async function handlePickedFiles(files: PhotoFile[], target: 'map' | 'overnight'
 }
 
 // ── Main Embed & Project Pipeline ────────────────────────────────────────────
-async function openFilesOnMap(files: PhotoFile[], forceModel?: ModelId): Promise<void> {
+async function openFilesOnMap(files: PhotoFile[], forceModel?: ModelId, cachedOnly = false): Promise<void> {
   setPaused(false)
   activeAbort?.abort()
   const ctrl = new AbortController()
@@ -470,6 +512,14 @@ async function openFilesOnMap(files: PhotoFile[], forceModel?: ModelId): Promise
     currentFailed = new Set(cached.flatMap((v, i) => (v?.length === firstCached.length ? [] : [i])))
     await projectAndRender(ctrl.signal, cachedReady, files.length)
     if (ctrl.signal.aborted) return
+  }
+
+  if (cachedOnly) {
+    activeRunState = 'stopped'
+    syncEmbedControls()
+    if (!firstCached) setStatus('Not embedded yet', { done: 0, total: files.length, pct: 0 })
+    await refreshCacheBadge()
+    return
   }
 
   // Otherwise load backend and run pipelined embedding
@@ -989,3 +1039,4 @@ overnightOpenMapBtn.addEventListener('click', () => {
 // ── Boot ─────────────────────────────────────────────────────────────────────
 void updateHardwareBadge()
 void refreshCacheBadge()
+void restoreLastFolder().catch(() => {})
