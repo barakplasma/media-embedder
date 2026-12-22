@@ -38,6 +38,8 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion),
   },
   plugins: [excludeOrtWasm],
+  // Only the inference worker imports these, so Vite found them late and reloaded the page mid-run
+  optimizeDeps: { include: ['@huggingface/transformers', 'onnxruntime-web'] },
   server: {
     host: '0.0.0.0',
     port: 3000,

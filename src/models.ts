@@ -20,7 +20,8 @@ export const GEMMA_FRAME_PX = 512
 export const THUMB_PX = 96
 
 let detectedWebnnDevices: WebnnDevice[] = []
-let webnnProbed = false
+let webnnProbe: Promise<WebnnDevice[]> | null = null
+let hasGpuAdapter = false
 
 /** Detect WebGL PowerVR GPU (e.g. Pixel 10, where WebGPU is ~330s/photo vs WebNN ~3s/photo). */
 export function isPowerVRRenderer(): boolean {
@@ -35,14 +36,17 @@ export function isPowerVRRenderer(): boolean {
 }
 
 /** Probe WebNN once (most native device first: npu -> gpu -> cpu). */
-export async function detectWebnnDevices(): Promise<WebnnDevice[]> {
-  if (webnnProbed) return detectedWebnnDevices
-  webnnProbed = true
+export function detectWebnnDevices(): Promise<WebnnDevice[]> {
+  return (webnnProbe ??= probeWebnnDevices())
+}
+
+async function probeWebnnDevices(): Promise<WebnnDevice[]> {
   const ml = (navigator as Navigator & { ml?: { createContext: (opts: { deviceType: WebnnDevice }) => Promise<unknown> } }).ml
   if (!ml?.createContext) return detectedWebnnDevices
 
   // Only prefer WebNN over WebGPU on mobile/PowerVR or when WebGPU is missing.
   const gpuAdapter = await navigator.gpu?.requestAdapter().catch(() => null)
+  hasGpuAdapter = !!gpuAdapter
   const needsWebnn = !gpuAdapter || isPowerVRRenderer() || IS_MOBILE
   if (!needsWebnn) return detectedWebnnDevices
 
@@ -66,7 +70,7 @@ export function getDetectedWebnnDevices(): WebnnDevice[] {
 /** Resolve EmbeddingGemma 2 configuration for current profile + hardware. */
 export function getGemmaConfig(profile: EmbedProfile): EmbeddingGemmaConfig {
   const light = profile === 'light' ? true : profile === 'full' ? false : IS_MOBILE
-  const useWebnn = detectedWebnnDevices.length > 0 && (isPowerVRRenderer() || !('gpu' in navigator))
+  const useWebnn = detectedWebnnDevices.length > 0 && (isPowerVRRenderer() || !hasGpuAdapter)
 
   if (useWebnn) {
     return {

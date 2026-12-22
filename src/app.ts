@@ -487,6 +487,10 @@ async function openFilesOnMap(files: PhotoFile[], forceModel?: ModelId, cachedOn
     return
   }
 
+  // The cache namespace depends on the backend, so wait for the hardware probe
+  await detectWebnnDevices()
+  if (ctrl.signal.aborted) return
+
   const model = forceModel ?? settings.model
   const prefix = cachePrefixFor(model, settings.embedProfile, settings.openai)
   const keys = files.map((f) => `${prefix}${makeCacheKey(f)}`)
