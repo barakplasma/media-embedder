@@ -464,6 +464,14 @@ async function openFilesOnMap(files: PhotoFile[], forceModel?: ModelId): Promise
     return
   }
 
+  // Partial cache: map what we already have first, so a dead or slow backend can't hide it.
+  if (firstCached) {
+    currentVectors = cached.map((v) => (v?.length === firstCached.length ? v : new Float32Array(firstCached.length)))
+    currentFailed = new Set(cached.flatMap((v, i) => (v?.length === firstCached.length ? [] : [i])))
+    await projectAndRender(ctrl.signal, cachedReady, files.length)
+    if (ctrl.signal.aborted) return
+  }
+
   // Otherwise load backend and run pipelined embedding
   let openaiCfg: (OpenAICompatConfig & { maxImageWidth: number }) | undefined
   if (model === 'openai') {

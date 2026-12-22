@@ -367,7 +367,9 @@ const itemsFormatHosts = new Set<string>()
 export async function embedImages(
   cfg: OpenAICompatConfig,
   dataUrls: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Fires per successful request, so callers keep those vectors even if a sibling request fails. */
+  onBatch?: (start: number, vectors: Float32Array[]) => void
 ): Promise<Float32Array[]> {
   if (dataUrls.length === 0) return []
   const size = cfg.batchSize ?? DEFAULT_IMAGE_BATCH
@@ -376,12 +378,17 @@ export async function embedImages(
 
   const limit = createLimiter(cfg.concurrency ?? DEFAULT_CONCURRENCY)
   const host = openaiHost(cfg.baseUrl)
-  const results = await Promise.all(
-    batches.map((batch) =>
+  const settled = await Promise.allSettled(
+    batches.map((batch, n) =>
       limit(async () => {
+        const done = (json: EmbeddingsResponse) => {
+          const vectors = parseEmbeddings(json, batch.length, host)
+          onBatch?.(n * size, vectors)
+          return vectors
+        }
         const itemsBody = { model: cfg.model, items: batch.map((image) => ({ image })) }
         if (itemsFormatHosts.has(cfg.baseUrl)) {
-          return parseEmbeddings(await requestJSON<EmbeddingsResponse>(cfg, '/embeddings', itemsBody, signal), batch.length, host)
+          return done(await requestJSON<EmbeddingsResponse>(cfg, '/embeddings', itemsBody, signal))
         }
         let json: EmbeddingsResponse
         try {
@@ -400,11 +407,14 @@ export async function embedImages(
           itemsFormatHosts.add(cfg.baseUrl)
           json = await requestJSON<EmbeddingsResponse>(cfg, '/embeddings', itemsBody, signal)
         }
-        return parseEmbeddings(json, batch.length, host)
+        return done(json)
       })
     )
   )
-  return results.flat()
+  return settled.flatMap((r) => {
+    if (r.status === 'rejected') throw r.reason
+    return r.value
+  })
 }
 
 export async function probeDimension(cfg: OpenAICompatConfig, signal?: AbortSignal): Promise<number> {

@@ -293,6 +293,9 @@ export async function embedFilesPipelined(
     return { vectors, failedIndices, stopReason: 'ok', cachedCount, embeddedCount: 0 }
   }
 
+  // Ask the browser not to evict cached vectors under storage pressure.
+  void navigator.storage?.persist?.().catch(() => {})
+
   const writeQueue: [CacheKey, Float32Array][] = []
   let lastFlush = performance.now()
   const flush = async (force = false) => {
@@ -353,39 +356,41 @@ export async function embedFilesPipelined(
       )
 
       if (encoded.length > 0) {
+        const got: Float32Array[] = []
         try {
-          const vecs = await embedImages(
+          await embedImages(
             cfg,
             encoded.map((e) => e.url),
-            signal
+            signal,
+            (start, vecs) => vecs.forEach((v, j) => (got[start + j] = v))
           )
-          for (let j = 0; j < encoded.length; j++) {
-            const idx = encoded[j].idx
-            const v = vecs[j]
-            if (!discardVectors) vectors[idx] = v
-            writeQueue.push([keys[idx], v])
-            embeddedCount++
-            done++
-          }
         } catch (err) {
-          if (signal?.aborted) {
-            stopReason = 'aborted'
-            break
-          }
           const kind = (err as { kind?: string }).kind ?? 'unknown'
-          if (!reportedKinds.has(kind)) {
+          if (!signal?.aborted && !reportedKinds.has(kind)) {
             reportedKinds.add(kind)
             opts.onErrorToast?.(describeOpenAIError(err))
           }
-          for (const e of encoded) {
-            failedIndices.add(e.idx)
-            if (!discardVectors) vectors[e.idx] = zero()
-            done++
+        }
+        for (let j = 0; j < encoded.length; j++) {
+          const idx = encoded[j].idx
+          const v = got[j]
+          if (v) {
+            writeQueue.push([keys[idx], v])
+            embeddedCount++
+          } else {
+            failedIndices.add(idx)
           }
+          if (!discardVectors) vectors[idx] = v ?? zero()
+          done++
+        }
+        if (signal?.aborted) {
+          stopReason = 'aborted'
+          break
         }
       }
 
-      await flush()
+      // Remote vectors cost an API call: persist every chunk so a reload can't drop them.
+      await flush(true)
       emitProgress()
     }
 

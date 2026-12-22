@@ -245,6 +245,29 @@ test.describe('Media Clusterer end-to-end flows', () => {
     expect(await countIndexedDBVectors(page)).toBe(0)
   })
 
+  test('partially cached folder still maps after two reloads with the remote API down', async ({ page }) => {
+    const server = await startMockOpenAIServer(16)
+    await page.goto('/')
+    await configureRemoteInSettings(page, server.baseUrl)
+    const entries = makeFixtureEntries(IMAGE_FIXTURES, 2) // 8 images
+    await installFixturePicker(page, entries)
+    await page.locator('#open-btn').click()
+    await page.locator('#consent-accept').click()
+    await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+    await server.close()
+
+    // One extra file that was never embedded
+    const more = [...entries, { fixture: IMAGE_FIXTURES[0], name: 'new.jpg', lastModified: 1 }]
+    for (let reload = 0; reload < 2; reload++) {
+      await page.reload()
+      await installFixturePicker(page, more)
+      await page.locator('#open-btn').click()
+      await expect(page.locator('#status')).toContainText('Error:', { timeout: 30_000 })
+      await expect(page.locator('#progress-count')).toHaveText('8 / 9')
+      expect(await countIndexedDBVectors(page)).toBe(8)
+    }
+  })
+
   test('viewer opens via canvas tap/keyboard, navigates media, and Find Similar highlights map', async ({ page }, testInfo) => {
     await page.goto('/')
     await configureRemoteInSettings(page, mockServer.baseUrl)
