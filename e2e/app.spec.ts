@@ -245,6 +245,66 @@ test.describe('Media Clusterer end-to-end flows', () => {
     expect(await countIndexedDBVectors(page)).toBe(0)
   })
 
+  test('partially cached folder still maps after two reloads with the remote API down', async ({ page }) => {
+    const server = await startMockOpenAIServer(16)
+    await page.goto('/')
+    await configureRemoteInSettings(page, server.baseUrl)
+    const entries = makeFixtureEntries(IMAGE_FIXTURES, 2) // 8 images
+    await installFixturePicker(page, entries)
+    await page.locator('#open-btn').click()
+    await page.locator('#consent-accept').click()
+    await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+    await server.close()
+
+    // One extra file that was never embedded
+    const more = [...entries, { fixture: IMAGE_FIXTURES[0], name: 'new.jpg', lastModified: 1 }]
+    for (let reload = 0; reload < 2; reload++) {
+      await page.reload()
+      await installFixturePicker(page, more)
+      await page.locator('#open-btn').click()
+      await expect(page.locator('#status')).toContainText('Error:', { timeout: 30_000 })
+      await expect(page.locator('#progress-count')).toHaveText('8 / 9')
+      expect(await countIndexedDBVectors(page)).toBe(8)
+    }
+  })
+
+  test('remembered folder reopens from cache after reload, with or without a permission click', async ({ page }) => {
+    const server = await startMockOpenAIServer(16)
+    await page.goto('/')
+    await configureRemoteInSettings(page, server.baseUrl)
+    // A real (OPFS) directory handle, because mock handles cannot be stored in IndexedDB
+    await page.evaluate(async (names) => {
+      const root = await navigator.storage.getDirectory()
+      const dir = await root.getDirectoryHandle('shoot', { create: true })
+      for (const name of names) {
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable()
+        await w.write(await (await fetch(`/e2e/fixtures/${name}`)).blob())
+        await w.close()
+      }
+      window.showDirectoryPicker = async () => dir
+    }, IMAGE_FIXTURES)
+    await page.locator('#open-btn').click()
+    await page.locator('#consent-accept').click()
+    await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+    await server.close()
+
+    // Permission still granted: straight to the map, no click
+    await page.reload()
+    await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+    await expect(page.locator('#progress-count')).toHaveText('4 / 4')
+
+    // Permission lapsed: one click on Reopen
+    await page.addInitScript(() => {
+      const proto = FileSystemHandle.prototype as unknown as Record<string, () => Promise<string>>
+      proto.queryPermission = async () => 'prompt'
+      proto.requestPermission = async () => 'granted'
+    })
+    await page.reload()
+    await expect(page.locator('#reopen-btn')).toHaveText('Reopen “shoot”')
+    await page.locator('#reopen-btn').click()
+    await expect(page.locator('#status')).toContainText('Mapped (UMAP)')
+  })
+
   test('viewer opens via canvas tap/keyboard, navigates media, and Find Similar highlights map', async ({ page }, testInfo) => {
     await page.goto('/')
     await configureRemoteInSettings(page, mockServer.baseUrl)

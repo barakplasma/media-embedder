@@ -84,6 +84,7 @@ export class MapCanvas {
     this.files = files
     this.points = points
     this.displayed = points
+    this.tween = null
     this.clusters = null
     this.failedIndices.clear()
     this.selectedIndex = null

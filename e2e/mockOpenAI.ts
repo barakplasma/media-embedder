@@ -150,7 +150,11 @@ export async function startMockOpenAIServer(dim = 16, flavor: 'openai' | 'omlx' 
       return { arrived, release }
     },
     close() {
-      return new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())))
+      return new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()))
+        // A socket the browser opened but never used would otherwise stall close() for a minute
+        server.closeAllConnections()
+      })
     }
   }
 }
